@@ -1,0 +1,19 @@
+# Environment & Streamlit Secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+*.key
+*.pem
+
+# Python Virtualenvs & Caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# OS Artifacts
+.DS_Store
+Thumbs.db
+*.log
