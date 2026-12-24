@@ -55,6 +55,13 @@ export function ChatStream({
   const [outlineOpen, setOutlineOpen] = useState(false);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const innerRef = useRef<HTMLDivElement | null>(null);
+  const shouldStickRef = useRef(true);
+  const lastScrollTopRef = useRef(0);
+  const programmaticScrollRef = useRef(false);
+  const rafScrollRef = useRef<number | null>(null);
+  const prevMsgCountRef = useRef(0);
+  const prevStreamMsgIdRef = useRef<string | undefined>(undefined);
   const [isPinnedBottom, setIsPinnedBottom] = useState(true);
   const [quoteSelection, setQuoteSelection] = useState<string | null>(null);
 
@@ -65,26 +72,124 @@ export function ChatStream({
     overscan: 6,
   });
 
+  const pinScrollToBottom = useCallback((smooth = false) => {
+    const el = scrollRef.current;
+    if (!el) return;
+    programmaticScrollRef.current = true;
+    if (smooth) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
+    lastScrollTopRef.current = el.scrollTop;
+    requestAnimationFrame(() => {
+      programmaticScrollRef.current = false;
+    });
+  }, []);
+
+  const scheduleStickToBottom = useCallback(() => {
+    if (!autoScroll || !shouldStickRef.current) return;
+    if (rafScrollRef.current !== null) return;
+    rafScrollRef.current = requestAnimationFrame(() => {
+      rafScrollRef.current = null;
+      if (autoScroll && shouldStickRef.current) {
+        pinScrollToBottom(false);
+      }
+    });
+  }, [autoScroll, pinScrollToBottom]);
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setIsPinnedBottom(distance < 110);
-  }, []);
+    const prevTop = lastScrollTopRef.current;
+    lastScrollTopRef.current = el.scrollTop;
+
+    // Ignore scroll updates triggered by our own auto-scroll or pure content height growth
+    if (programmaticScrollRef.current) {
+      if (distance < 90 && !isPinnedBottom) setIsPinnedBottom(true);
+      return;
+    }
+
+    const userScrolledUp = el.scrollTop < prevTop - 4;
+    if (userScrolledUp && distance > 80) {
+      shouldStickRef.current = false;
+      setIsPinnedBottom(false);
+    } else if (distance < 90) {
+      shouldStickRef.current = true;
+      setIsPinnedBottom(true);
+    }
+  }, [isPinnedBottom]);
 
   const scrollToBottom = useCallback(() => {
-    const el = scrollRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    shouldStickRef.current = true;
     setIsPinnedBottom(true);
+    pinScrollToBottom(!streamStatus);
+  }, [pinScrollToBottom, streamStatus]);
+
+  // Cancel pending RAF on unmount
+  useEffect(() => {
+    return () => {
+      if (rafScrollRef.current !== null) {
+        cancelAnimationFrame(rafScrollRef.current);
+      }
+    };
   }, []);
 
-  // Auto-follow while streaming only when user hasn't scrolled up manually
-  const lastContentLen = activePath[activePath.length - 1]?.content.length ?? 0;
+  // Re-pin cleanly when switching chats
   useEffect(() => {
-    if (!autoScroll || !isPinnedBottom || !scrollRef.current) return;
-    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-  }, [activePath.length, autoScroll, isPinnedBottom, lastContentLen]);
+    shouldStickRef.current = true;
+    setIsPinnedBottom(true);
+    lastScrollTopRef.current = 0;
+    scheduleStickToBottom();
+  }, [activeChatId, scheduleStickToBottom]);
+
+  // Re-pin immediately when a new user/assistant message starts streaming
+  const lastMsg = activePath[activePath.length - 1];
+  const lastContentLen = lastMsg?.content.length ?? 0;
+  const lastReasoningLen = lastMsg?.reasoningContent?.length ?? 0;
+  const lastStatus = lastMsg?.status;
+  const totalVirtualSize = virtualizer.getTotalSize();
+
+  useEffect(() => {
+    const newMsgAdded = activePath.length > prevMsgCountRef.current;
+    const newStreamStarted =
+      Boolean(streamStatus?.messageId) && streamStatus?.messageId !== prevStreamMsgIdRef.current;
+    prevMsgCountRef.current = activePath.length;
+    prevStreamMsgIdRef.current = streamStatus?.messageId;
+
+    if (newMsgAdded && lastMsg?.role === "user") {
+      shouldStickRef.current = true;
+      setIsPinnedBottom(true);
+    } else if (newStreamStarted) {
+      shouldStickRef.current = true;
+      setIsPinnedBottom(true);
+    }
+
+    scheduleStickToBottom();
+  }, [
+    activePath.length,
+    lastContentLen,
+    lastMsg?.role,
+    lastReasoningLen,
+    lastStatus,
+    scheduleStickToBottom,
+    streamStatus?.messageId,
+    totalVirtualSize,
+  ]);
+
+  // ResizeObserver guarantees auto-scroll follows AFTER virtualizer/Shiki/Markdown/DeepThink expand
+  useEffect(() => {
+    const innerEl = innerRef.current;
+    if (!innerEl || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (autoScroll && shouldStickRef.current) {
+        scheduleStickToBottom();
+      }
+    });
+    observer.observe(innerEl);
+    return () => observer.disconnect();
+  }, [autoScroll, scheduleStickToBottom, activePath.length]);
 
   // Capture text selection for "Quote follow-up"
   useEffect(() => {
@@ -128,13 +233,22 @@ export function ChatStream({
       <div
         ref={scrollRef}
         onScroll={handleScroll}
+        onWheel={(ev) => {
+          // Immediately yield to user scrolling upward with mouse wheel/trackpad
+          const el = scrollRef.current;
+          if (ev.deltaY < -4 && el && el.scrollHeight - el.clientHeight > 60) {
+            shouldStickRef.current = false;
+            if (isPinnedBottom) setIsPinnedBottom(false);
+          }
+        }}
         role="log"
         aria-label="Conversation messages"
         className="flex-1 overflow-y-auto px-3 pt-3 pb-36 md:px-6"
       >
         <div
+          ref={innerRef}
           className="relative mx-auto w-full max-w-3xl"
-          style={{ height: `${virtualizer.getTotalSize()}px` }}
+          style={{ height: `${totalVirtualSize}px` }}
         >
           {virtualizer.getVirtualItems().map((vRow) => {
             const msg = activePath[vRow.index];
@@ -245,6 +359,12 @@ export function ChatStream({
           className="no-print absolute right-5 bottom-28 z-[var(--z-sticky)] inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface-2)]/95 text-[var(--text-primary)] shadow-[var(--shadow-popover)] backdrop-blur transition hover:bg-[var(--bg-surface-3)]"
         >
           <ArrowDown className="h-4 w-4" strokeWidth={1.75} />
+          {streamStatus && (
+            <span
+              className="pulse-dot absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[var(--status-emerald)] ring-2 ring-[var(--bg-surface-2)]"
+              aria-hidden="true"
+            />
+          )}
         </button>
       )}
     </main>
