@@ -13,10 +13,27 @@ export interface ClassifiedError {
 
 function summarizeProviderDetail(rawMessage: string): string {
   const redacted = redactSecrets(rawMessage).replace(/\s+/g, " ").trim();
-  // Extract Google JSON `"message":"..."` when SDK embeds JSON error body
-  const jsonMsg = redacted.match(/"message"\s*:\s*"([^"]{4,220})"/);
-  const picked = jsonMsg?.[1] ?? redacted;
-  return picked.slice(0, 180);
+  // Unwrap nested SDK JSON error strings cleanly (`{"error":{"message":"{\"error\":{\"message\":\"...\"}}"}}`)
+  let current = redacted;
+  for (let depth = 0; depth < 3; depth += 1) {
+    try {
+      const parsed = JSON.parse(current) as { error?: { message?: string }; message?: string };
+      const inner = parsed?.error?.message ?? parsed?.message;
+      if (typeof inner === "string" && inner.trim()) {
+        current = inner.trim();
+        continue;
+      }
+      break;
+    } catch {
+      const jsonMsg = current.match(/"message"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+      if (jsonMsg?.[1]) {
+        current = jsonMsg[1].replace(/\\"/g, '"').replace(/\\n/g, " ").trim();
+        continue;
+      }
+      break;
+    }
+  }
+  return current.slice(0, 180);
 }
 
 /** In-memory circuit-breaker cooldown map (modelId -> epoch ms until retryable). */

@@ -10,6 +10,7 @@ import {
   verifyAccessPasscode,
 } from "@/lib/ai/client";
 import { buildRotationPlan, classifyGeminiError } from "@/lib/ai/failover";
+import { syncModelsWithKeyPool } from "@/lib/ai/model-sync";
 import { checkRateLimit, getClientIp, logServerEvent } from "@/lib/utils/rate-limiter";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
 import { enhancePromptRequestSchema } from "@/lib/utils/validators";
@@ -68,7 +69,17 @@ export async function POST(request: Request): Promise<Response> {
     LANGUAGE_RULES[languageMode].instruction,
   ].join(" ");
 
-  const models = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+  let models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"];
+  try {
+    const live = await syncModelsWithKeyPool(keys, false);
+    if (live.models.length > 0) {
+      models = Array.from(
+        new Set([live.recommendedFast, live.recommendedDefault, ...live.models.slice(0, 3).map((m) => m.id)]),
+      );
+    }
+  } catch {
+    // Fallback to modern defaults
+  }
   const plan = buildRotationPlan(models, keys, true).slice(0, 12);
   let lastError: unknown;
 

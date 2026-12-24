@@ -26,6 +26,7 @@ import {
   normalizeGroundingMetadata,
   type RawGeminiGroundingMetadata,
 } from "@/lib/ai/grounding";
+import { syncModelsWithKeyPool } from "@/lib/ai/model-sync";
 import { serializeMessagesForGemini } from "@/lib/ai/prompt-compiler";
 import {
   formatSseEvent,
@@ -181,20 +182,58 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
+  // Auto-discover live models enabled for this key pool (cached 5m) so retired IDs
+  // like gemini-2.5-flash-lite are automatically upgraded without user clicks.
+  let liveFallbackIds = body.fallbackModelIds ?? [];
+  let effectivePrimaryModel = body.modelId;
+  let autoSwitchedBestModel = false;
+  let bestDefaultId: string | undefined;
+  let bestReasoningId: string | undefined;
+  let bestFastId: string | undefined;
+
+  try {
+    const liveSync = await syncModelsWithKeyPool(rawKeyPool, false);
+    if (liveSync.models.length > 0) {
+      bestDefaultId = liveSync.recommendedDefault;
+      bestReasoningId = liveSync.recommendedReasoning;
+      bestFastId = liveSync.recommendedFast;
+      const liveSet = new Set(liveSync.models.map((m) => m.id));
+      liveFallbackIds = Array.from(
+        new Set([
+          liveSync.recommendedDefault,
+          liveSync.recommendedFast,
+          liveSync.recommendedReasoning,
+          ...liveSync.models.slice(0, 6).map((m) => m.id),
+          ...liveFallbackIds,
+        ]),
+      );
+      if (!liveSet.has(effectivePrimaryModel)) {
+        effectivePrimaryModel = liveSync.recommendedDefault;
+        autoSwitchedBestModel = true;
+      }
+    }
+  } catch {
+    // Non-fatal: continue with built-in failover queue; actual request surfaces any auth error
+  }
+
   const lastUserPrompt = [...body.messages].reverse().find((m) => m.role === "user")?.text ?? "";
-  const effectivePrimaryModel = body.autoRouter
-    ? selectAutoRoutedModel({
-        promptText: lastUserPrompt,
-        hasAttachments: requiresVision || requiresPdf || requiresAudio,
-        deepResearch: Boolean(body.deepResearch),
-        thinkingEffort: body.thinkingEffort,
-      })
-    : body.modelId;
+  if (body.autoRouter) {
+    effectivePrimaryModel = selectAutoRoutedModel({
+      promptText: lastUserPrompt,
+      hasAttachments: requiresVision || requiresPdf || requiresAudio,
+      deepResearch: Boolean(body.deepResearch),
+      thinkingEffort: body.thinkingEffort,
+      bestDefaultId,
+      bestReasoningId,
+      bestFastId,
+    });
+    autoSwitchedBestModel = true;
+  }
 
   const modelQueue = buildFailoverQueue({
     primaryModelId: effectivePrimaryModel,
     autoFailover: body.autoFailover ?? true,
-    customFallbackIds: body.fallbackModelIds,
+    customFallbackIds: liveFallbackIds,
     requiresVision,
     requiresPdf,
     requiresAudio,
@@ -320,7 +359,7 @@ export async function POST(request: Request): Promise<Response> {
               requestId,
               model: activeModel,
               keyLabel: activeKey.label,
-              resolvedFromAutoRouter: Boolean(body.autoRouter),
+              resolvedFromAutoRouter: Boolean(body.autoRouter || autoSwitchedBestModel),
               thinkingSupported,
               searchSupported: Boolean(body.searchEnabled && searchSupported),
             }),

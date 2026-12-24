@@ -99,17 +99,20 @@ export function SettingsModal() {
       return;
     }
 
-    const syncRes = await syncModelsFromApi(true);
-    const title = `Verified ${testRes.healthyCount}/${testRes.totalCount} key${testRes.totalCount > 1 ? "s" : ""}`;
+    const bestModel =
+      testRes.verifiedModel ?? useSettingsStore.getState().settings.defaultModelId;
+    useChatStore.getState().setComposerModel(bestModel);
+
+    const title = `Verified ${testRes.healthyCount}/${testRes.totalCount} key${testRes.totalCount > 1 ? "s" : ""} • Auto-selected ${bestModel}`;
     const detail = [
       testRes.latencyMs !== undefined ? `${testRes.latencyMs}ms latency` : null,
       res.encrypted ? "AES-GCM encrypted" : "session-only",
-      syncRes ? `synced ${syncRes.totalFound} models (best: ${syncRes.recommendedDefault})` : null,
+      testRes.totalModelsFound ? `${testRes.totalModelsFound} live models detected` : null,
     ]
       .filter(Boolean)
       .join(" • ");
     setVerifyBanner({ ok: true, title, detail });
-    toast.success(`${title} — ready to chat!`);
+    toast.success(`Ready! Active best model: ${bestModel}`);
   };
 
   const handleTestPool = async () => {
@@ -127,23 +130,36 @@ export function SettingsModal() {
       });
       toast.error(res.error);
     } else if (singleCandidate) {
-      const detail = `Valid key (${res.latencyMs ?? 0}ms). Click "Save & Verify" to store it encrypted and start chatting.`;
+      const modelNote = res.verifiedModel ? ` • Best model: ${res.verifiedModel}` : "";
+      const detail = `Valid key (${res.latencyMs ?? 0}ms)${modelNote}. Click "Save & Verify Key(s)" to store encrypted and start chatting.`;
       setVerifyBanner({ ok: true, title: "Key is valid!", detail });
-      toast.success(`Key valid! Latency: ${res.latencyMs ?? 0}ms`);
+      toast.success(`Key valid!${modelNote}`);
     } else {
+      if (res.verifiedModel) {
+        useChatStore.getState().setComposerModel(res.verifiedModel);
+      }
       const title = `${res.healthyCount}/${res.totalCount} keys healthy`;
-      const detail = res.latencyMs ? `Fastest response: ${res.latencyMs}ms` : "Pool ready.";
+      const detail = [
+        res.latencyMs ? `Fastest ${res.latencyMs}ms` : null,
+        res.verifiedModel ? `Active model: ${res.verifiedModel}` : null,
+        res.totalModelsFound ? `${res.totalModelsFound} live models` : null,
+      ]
+        .filter(Boolean)
+        .join(" • ");
       setVerifyBanner({ ok: res.healthyCount > 0, title, detail });
-      toast.success(`${title}${res.latencyMs ? ` (fastest ${res.latencyMs}ms)` : ""}.`);
+      toast.success(title);
     }
   };
+
+  const hasAnyKey = serverKeyConfigured || byokKeysMeta.some((k) => k.enabled);
 
   const handleSyncModels = async () => {
     const res = await syncModelsFromApi(true);
     if (res) {
-      toast.success(`Synced ${res.totalFound} models • Best: ${res.recommendedDefault}`);
+      useChatStore.getState().setComposerModel(res.recommendedDefault);
+      toast.success(`Live synced ${res.totalFound} models • Active: ${res.recommendedDefault}`);
     } else {
-      toast.error("Could not sync live models. Add/verify a working Gemini API key first.");
+      toast.error("Could not sync live models. Verify your Gemini API key first.");
     }
   };
 
@@ -378,22 +394,26 @@ export function SettingsModal() {
                 <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <div className="font-semibold text-[var(--text-primary)]">Live Gemini Model Auto-Sync</div>
+                      <div className="font-semibold text-[var(--text-primary)]">Automatic Live Model Detection</div>
                       <p className="text-[11px] text-[var(--text-muted)]">
-                        {settings.lastModelSyncAt > 0
-                          ? `Last synced ${formatRelativeTime(settings.lastModelSyncAt)} • ${settings.syncedModels.length} live models`
-                          : "Syncs directly from Google AI models.list() using your active key pool."}
+                        {!hasAnyKey
+                          ? "Add a Gemini API key in API Key Vault — Nexus automatically detects and switches to the best live model."
+                          : settings.lastModelSyncAt > 0 && settings.syncedModels.length > 0
+                            ? `Auto-synced ${formatRelativeTime(settings.lastModelSyncAt)} • ${settings.syncedModels.length} live models enabled for your key`
+                            : "Connected key ready — will auto-detect live models on verify or next message."}
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      disabled={syncingModels}
-                      onClick={() => void handleSyncModels()}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-base)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                    >
-                      <RefreshCw className={cn("h-3.5 w-3.5", syncingModels && "animate-spin")} />
-                      {syncingModels ? "Syncing..." : "Sync Best Models"}
-                    </button>
+                    {hasAnyKey && (
+                      <button
+                        type="button"
+                        disabled={syncingModels}
+                        onClick={() => void handleSyncModels()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-surface-3)] disabled:opacity-50"
+                      >
+                        <RefreshCw className={cn("h-3.5 w-3.5", syncingModels && "animate-spin")} />
+                        {syncingModels ? "Checking..." : "Re-check"}
+                      </button>
+                    )}
                   </div>
                   <div className="grid grid-cols-1 gap-2 font-mono text-[10px] sm:grid-cols-3">
                     <div className="rounded-lg bg-[var(--bg-surface-2)] p-2">

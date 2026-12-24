@@ -64,8 +64,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syncedModels: [],
   lastModelSyncAt: 0,
   recommendedDefaultModelId: DEFAULT_MODEL_ID,
-  recommendedReasoningModelId: "gemini-2.5-pro",
-  recommendedFastModelId: "gemini-2.5-flash-lite",
+  recommendedReasoningModelId: "gemini-3.5-pro",
+  recommendedFastModelId: "gemini-3.5-flash-lite",
   customInstructions: {
     enabled: true,
     aboutUser: "",
@@ -169,7 +169,14 @@ interface SettingsState {
     masked: string,
     patch: { status: KeyHealthStatus; latencyMs?: number; model?: string; error?: string },
   ) => void;
-  testAllApiKeys: (singleKeyOverride?: string) => Promise<{ healthyCount: number; totalCount: number; latencyMs?: number; error?: string }>;
+  testAllApiKeys: (singleKeyOverride?: string) => Promise<{
+    healthyCount: number;
+    totalCount: number;
+    latencyMs?: number;
+    verifiedModel?: string;
+    totalModelsFound?: number;
+    error?: string;
+  }>;
   savePersonalApiKey: (key: string) => Promise<{ masked: string; encrypted: boolean }>;
   forgetPersonalApiKey: () => Promise<void>;
   setAccessCode: (code: string) => void;
@@ -290,9 +297,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   addPersonalApiKeys: async (rawInput) => {
     const res = await addByokKeysToVault(rawInput);
     set(syncDerivedKeyState(res.entries));
-    if (res.added > 0 && get().settings.autoSyncBestModel) {
-      void get().syncModelsFromApi(true);
-    }
     return {
       added: res.added,
       duplicates: res.duplicates,
@@ -359,6 +363,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         healthyCount?: number;
         totalCount?: number;
         latencyMs?: number;
+        model?: string;
+        syncedModels?: ModelDefinition[];
+        recommendedDefault?: string;
+        recommendedReasoning?: string;
+        recommendedFast?: string;
+        syncedAt?: number;
+        totalModelsFound?: number;
         results?: {
           masked: string;
           status: KeyHealthStatus;
@@ -368,6 +379,25 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         }[];
         error?: { message?: string };
       };
+
+      // Immediately persist auto-discovered live models and promote the verified working best model!
+      if (Array.isArray(data.syncedModels) && data.syncedModels.length > 0) {
+        const verifiedDefault =
+          data.recommendedDefault ?? data.model ?? data.syncedModels[0]!.id;
+        await get().updateSettings({
+          syncedModels: data.syncedModels,
+          lastModelSyncAt: data.syncedAt ?? Date.now(),
+          recommendedDefaultModelId: verifiedDefault,
+          ...(data.recommendedReasoning
+            ? { recommendedReasoningModelId: data.recommendedReasoning }
+            : {}),
+          ...(data.recommendedFast
+            ? { recommendedFastModelId: data.recommendedFast }
+            : {}),
+          ...(get().settings.autoSyncBestModel ? { defaultModelId: verifiedDefault } : {}),
+        });
+        set({ lastSyncSource: "live" });
+      }
 
       if (Array.isArray(data.results) && !singleKeyOverride) {
         const resultByMasked = new Map(data.results.map((r) => [r.masked, r]));
@@ -402,6 +432,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         healthyCount: data.healthyCount ?? 1,
         totalCount: data.totalCount ?? 1,
         latencyMs: data.latencyMs,
+        verifiedModel: data.model ?? data.recommendedDefault,
+        totalModelsFound: data.totalModelsFound ?? data.syncedModels?.length,
       };
     } catch {
       return { healthyCount: 0, totalCount: 1, error: "Network unreachable." };

@@ -10,7 +10,8 @@ import {
   setKeyBackend,
 } from "@/lib/ai/client";
 import { buildRotationPlan, classifyGeminiError } from "@/lib/ai/failover";
-import { normalizeAndRankModels } from "@/lib/ai/model-sync";
+import { getAllModels } from "@/config/models";
+import { normalizeAndRankModels, syncModelsWithKeyPool } from "@/lib/ai/model-sync";
 import { parseBulkApiKeys } from "@/lib/utils/validators";
 
 describe("Multi-key pool & rotation pipeline", () => {
@@ -149,5 +150,46 @@ describe("Live Gemini model auto-sync & best-model ranker", () => {
     expect(ranked.recommendedReasoning).toBe("gemini-3.5-pro");
     expect(ranked.recommendedFast).toBe("gemini-3.5-flash-lite");
     expect(ranked.models[0]?.isDefault).toBe(true);
+  });
+
+  it("never fakes a model sync without a real API key and hides dead fallbacks once synced", async () => {
+    await expect(syncModelsWithKeyPool([])).rejects.toThrow(/No API key/i);
+
+    const synced = normalizeAndRankModels([
+      { name: "models/gemini-3.5-flash", displayName: "Gemini 3.5 Flash", supportedActions: ["generateContent"] },
+      { name: "models/gemini-3.5-flash-lite", displayName: "Gemini 3.5 Flash-Lite", supportedActions: ["generateContent"] },
+    ]);
+    const list = getAllModels([], synced.models);
+    expect(list.map((m) => m.id)).toEqual(["gemini-3.5-flash", "gemini-3.5-flash-lite"]);
+    expect(list.map((m) => m.id)).not.toContain("gemini-2.5-flash");
+  });
+
+  it("unwraps nested SDK JSON error strings cleanly for users", () => {
+    const nested = JSON.stringify({
+      error: {
+        message: JSON.stringify({
+          error: {
+            code: 404,
+            message: "This model models/gemini-2.5-flash-lite is no longer available to new users.",
+          },
+        }),
+      },
+    });
+    const classified = classifyGeminiError(new Error(nested));
+    expect(classified.statusCode).toBe(404);
+    expect(classified.userMessage).toContain("no longer available to new users");
+    expect(classified.userMessage).not.toContain('{"error"');
+  });
+
+  it("prioritizes Google rolling *-latest aliases ahead of older versions", () => {
+    const ranked = normalizeAndRankModels([
+      { name: "models/gemini-2.5-flash", supportedActions: ["generateContent"] },
+      { name: "models/gemini-flash-latest", supportedActions: ["generateContent"] },
+      { name: "models/gemini-flash-lite-latest", supportedActions: ["generateContent"] },
+      { name: "models/gemini-pro-latest", supportedActions: ["generateContent"] },
+    ]);
+    expect(ranked.recommendedDefault).toBe("gemini-flash-latest");
+    expect(ranked.recommendedFast).toBe("gemini-flash-lite-latest");
+    expect(ranked.recommendedReasoning).toBe("gemini-pro-latest");
   });
 });

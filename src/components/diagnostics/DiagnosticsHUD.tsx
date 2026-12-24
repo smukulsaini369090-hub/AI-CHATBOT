@@ -205,8 +205,8 @@ export function DiagnosticsHUD() {
                 {pingResult
                   ? `${pingResult.ok ? "Connected" : "Failed"}${pingResult.latencyMs ? ` in ${pingResult.latencyMs}ms` : ""} — ${pingResult.detail}`
                   : activeChatId
-                    ? "Run a live latency check against gemini-2.5-flash-lite."
-                    : "Verify your active server or BYOK Gemini key."}
+                    ? "Auto-discovers and verifies the best live Gemini model for your active key pool."
+                    : "Verify your active server or BYOK Gemini key pool."}
               </p>
             </div>
             <button

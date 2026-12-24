@@ -290,6 +290,13 @@ export function useChatStream() {
             switch (ev.type) {
               case "meta":
                 activeModel = ev.model;
+                if (
+                  ev.resolvedFromAutoRouter &&
+                  useSettingsStore.getState().settings.autoSyncBestModel &&
+                  useChatStore.getState().composerModelId !== ev.model
+                ) {
+                  useChatStore.getState().setComposerModel(ev.model);
+                }
                 useChatStore.getState().setStreamStatus(chatId, {
                   phase: searchEnabled ? "searching" : thinkingEffort !== "off" ? "thinking" : "streaming",
                   label: ev.resolvedFromAutoRouter ? `Routed to ${ev.model}` : `Connected · ${ev.model}`,

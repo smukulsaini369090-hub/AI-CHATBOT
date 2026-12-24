@@ -1,5 +1,12 @@
 import { BUILT_IN_MODELS, DEFAULT_MODEL_ID } from "@/config/models";
-import { createGeminiClient, getKeyFingerprint, type ResolvedApiKey } from "@/lib/ai/client";
+import {
+  createGeminiClient,
+  getCandidateBackends,
+  getKeyFingerprint,
+  setKeyBackend,
+  type KeyBackend,
+  type ResolvedApiKey,
+} from "@/lib/ai/client";
 import type { ModelDefinition, ModelSpeedTier, ModelSyncResult } from "@/types";
 
 export interface RawListedGeminiModel {
@@ -16,10 +23,9 @@ const SYNC_CACHE_TTL_MS = 5 * 60 * 1000;
 const syncCache = new Map<string, { expiresAt: number; result: ModelSyncResult }>();
 
 const NON_CHAT_PATTERNS =
-  /(embedding|embed|imagen|veo|lyria|aqa|robotics|computer-use|tts|native-audio|whisper|bison|gecko|learnlm|live-preview|dialog|realtime|transcribe)/i;
+  /(embedding|embed|imagen|veo|lyria|aqa|robotics|computer-use|tts|native-audio|whisper|bison|gecko|learnlm|live-preview|dialog|realtime|transcribe|image-generation|image-preview|nano-banana)/i;
 
 function extractVersionScore(id: string): number {
-  // Matches gemini-4.0, gemini-3.5, gemini-3, gemini-2.5, gemini-2.0, etc.
   const match = id.match(/gemini-(\d+(?:\.\d+)?)/i);
   if (!match?.[1]) return 0;
   return Number.parseFloat(match[1]);
@@ -46,11 +52,6 @@ function inferCostTier(id: string): ModelDefinition["costTier"] {
   return "standard";
 }
 
-/**
- * Score a Gemini model for general default recommendation (higher = better).
- * Automatically favors newest Flash generation with thinking & grounding support
- * so future Gemini 3.x / 4.x models become #1 automatically on sync.
- */
 export function scoreDefaultModel(model: ModelDefinition): number {
   const ver = extractVersionScore(model.id);
   let score = ver * 100;
@@ -59,11 +60,11 @@ export function scoreDefaultModel(model: ModelDefinition): number {
   else if (/flash-lite|lite/i.test(model.id)) score += 12;
 
   if (!isPreviewOrExp(model.id)) score += 18;
-  if (!isLatestAlias(model.id)) score += 4;
+  if (isLatestAlias(model.id)) score += 320; // Beats retired 2.x/2.5/3.0; explicit 3.5+/4.x still rank higher
   if (/exp|experimental/i.test(model.id)) score -= 25;
   if (model.supportsThinking) score += 10;
   if (model.supportsSearchGrounding) score += 8;
-  if (ver < 2.0) score -= 200;
+  if (ver > 0 && ver < 2.5) score -= 200;
   return score;
 }
 
@@ -75,8 +76,9 @@ export function scoreReasoningModel(model: ModelDefinition): number {
   else if (/flash/i.test(model.id) && !/lite/i.test(model.id)) score += 15;
   if (model.supportsThinking) score += 25;
   if (!isPreviewOrExp(model.id)) score += 14;
+  if (/pro-latest$/i.test(model.id)) score += 320;
   if (/exp|experimental/i.test(model.id)) score -= 20;
-  if (ver < 2.0) score -= 200;
+  if (ver > 0 && ver < 2.5) score -= 200;
   return score;
 }
 
@@ -86,8 +88,9 @@ export function scoreFastModel(model: ModelDefinition): number {
   if (/flash-lite|lite/i.test(model.id)) score += 50;
   else if (/flash/i.test(model.id)) score += 30;
   if (!isPreviewOrExp(model.id)) score += 14;
+  if (/flash-lite-latest$/i.test(model.id)) score += 320;
   if (/exp|experimental/i.test(model.id)) score -= 20;
-  if (ver < 2.0) score -= 200;
+  if (ver > 0 && ver < 2.5) score -= 200;
   return score;
 }
 
@@ -111,8 +114,11 @@ export function normalizeAndRankModels(rawModels: readonly RawListedGeminiModel[
     if (!/^gemini-/i.test(id)) continue;
     if (NON_CHAT_PATTERNS.test(id)) continue;
 
-    // Exclude legacy 1.x / old tuned variants when supportedActions absent or not generateContent
-    if (raw.supportedActions && raw.supportedActions.length > 0 && !raw.supportedActions.includes("generateContent")) {
+    if (
+      raw.supportedActions &&
+      raw.supportedActions.length > 0 &&
+      !raw.supportedActions.includes("generateContent")
+    ) {
       continue;
     }
     const ver = extractVersionScore(id);
@@ -122,7 +128,7 @@ export function normalizeAndRankModels(rawModels: readonly RawListedGeminiModel[
 
     const supportsThinking =
       raw.thinking === true ||
-      /(gemini-(?:2\.5|3|4)|thinking)/i.test(id);
+      /(gemini-(?:2\.5|3|4)|thinking|flash-latest|pro-latest)/i.test(id);
     const speedTier = inferSpeedTier(id);
     const category: ModelDefinition["category"] = /preview|exp/i.test(id)
       ? "preview"
@@ -155,8 +161,8 @@ export function normalizeAndRankModels(rawModels: readonly RawListedGeminiModel[
     return {
       models: [...BUILT_IN_MODELS],
       recommendedDefault: DEFAULT_MODEL_ID,
-      recommendedReasoning: "gemini-2.5-pro",
-      recommendedFast: "gemini-2.5-flash-lite",
+      recommendedReasoning: "gemini-3.5-pro",
+      recommendedFast: "gemini-3.5-flash-lite",
     };
   }
 
@@ -168,7 +174,6 @@ export function normalizeAndRankModels(rawModels: readonly RawListedGeminiModel[
   const recommendedReasoning = byReasoning[0]?.id ?? recommendedDefault;
   const recommendedFast = byFast[0]?.id ?? recommendedDefault;
 
-  // Mark #1 recommended default badge
   const sortedModels = byDefault.map((m) => ({
     ...m,
     isDefault: m.id === recommendedDefault,
@@ -183,38 +188,58 @@ export function normalizeAndRankModels(rawModels: readonly RawListedGeminiModel[
 }
 
 /**
- * Fetch live models via official `@google/genai` SDK `ai.models.list()`.
+ * Fetch live models via official `@google/genai` SDK `ai.models.list()`
+ * (supports Google AI Studio `v1beta` and remembers the winning backend).
  */
 export async function fetchLiveGeminiModels(
   apiKey: string,
+  preferredBackend?: KeyBackend,
   maxItems = 200,
-): Promise<RawListedGeminiModel[]> {
-  const ai = createGeminiClient(apiKey);
-  const pager = await ai.models.list({ config: { pageSize: 100 } });
-  const collected: RawListedGeminiModel[] = [];
+): Promise<{ models: RawListedGeminiModel[]; backend: KeyBackend }> {
+  const backends = preferredBackend ? [preferredBackend] : getCandidateBackends(apiKey);
+  let lastErr: unknown;
 
-  for await (const model of pager) {
-    collected.push({
-      name: model.name,
-      displayName: model.displayName,
-      description: model.description,
-      inputTokenLimit: model.inputTokenLimit,
-      outputTokenLimit: model.outputTokenLimit,
-      supportedActions: model.supportedActions,
-      thinking: model.thinking,
-    });
-    if (collected.length >= maxItems) break;
+  for (const backend of backends) {
+    try {
+      const ai = createGeminiClient(apiKey, backend);
+      const pager = await ai.models.list({ config: { pageSize: 100 } });
+      const collected: RawListedGeminiModel[] = [];
+
+      for await (const model of pager) {
+        collected.push({
+          name: model.name,
+          displayName: model.displayName,
+          description: model.description,
+          inputTokenLimit: model.inputTokenLimit,
+          outputTokenLimit: model.outputTokenLimit,
+          supportedActions: model.supportedActions,
+          thinking: model.thinking,
+        });
+        if (collected.length >= maxItems) break;
+      }
+
+      if (collected.length > 0) {
+        setKeyBackend(apiKey, backend);
+        return { models: collected, backend };
+      }
+    } catch (err) {
+      lastErr = err;
+    }
   }
 
-  return collected;
+  throw lastErr ?? new Error("No live Gemini models returned for this API key.");
+}
+
+export function clearSyncCache(): void {
+  syncCache.clear();
 }
 
 export function getBuiltinSyncFallback(): ModelSyncResult {
   return {
     models: [...BUILT_IN_MODELS],
     recommendedDefault: DEFAULT_MODEL_ID,
-    recommendedReasoning: "gemini-2.5-pro",
-    recommendedFast: "gemini-2.5-flash-lite",
+    recommendedReasoning: "gemini-3.5-pro",
+    recommendedFast: "gemini-3.5-flash-lite",
     syncedAt: Date.now(),
     source: "builtin",
     totalFound: BUILT_IN_MODELS.length,
@@ -222,14 +247,16 @@ export function getBuiltinSyncFallback(): ModelSyncResult {
 }
 
 /**
- * Sync live Gemini models using a pool of API keys with automatic key rotation
- * and 5-minute TTL caching per key-pool fingerprint.
+ * Sync live Gemini models directly from Google using a real API key pool.
+ * Throws if zero valid keys succeed (never fakes a successful sync!).
  */
 export async function syncModelsWithKeyPool(
   keys: readonly ResolvedApiKey[],
   forceRefresh = false,
 ): Promise<ModelSyncResult> {
-  if (keys.length === 0) return getBuiltinSyncFallback();
+  if (keys.length === 0) {
+    throw new Error("No API key provided for live model discovery.");
+  }
 
   const poolFingerprint = getKeyFingerprint(keys.map((k) => k.fingerprint).join(","));
   if (!forceRefresh) {
@@ -242,7 +269,7 @@ export async function syncModelsWithKeyPool(
   let lastErr: unknown;
   for (const keyEntry of keys) {
     try {
-      const raw = await fetchLiveGeminiModels(keyEntry.key);
+      const { models: raw } = await fetchLiveGeminiModels(keyEntry.key);
       const ranked = normalizeAndRankModels(raw);
       const result: ModelSyncResult = {
         ...ranked,
@@ -262,8 +289,5 @@ export async function syncModelsWithKeyPool(
     }
   }
 
-  if (lastErr) {
-    throw lastErr;
-  }
-  return getBuiltinSyncFallback();
+  throw lastErr ?? new Error("Failed to discover live Gemini models from Google.");
 }

@@ -37,9 +37,12 @@ export function TopBar() {
   const openModal = useUiStore((s) => s.openModal);
 
   const settings = useSettingsStore((s) => s.settings);
+  const serverKeyConfigured = useSettingsStore((s) => s.serverKeyConfigured);
+  const byokMasked = useSettingsStore((s) => s.byokMasked);
   const syncingModels = useSettingsStore((s) => s.syncingModels);
   const syncModelsFromApi = useSettingsStore((s) => s.syncModelsFromApi);
   const setTheme = useSettingsStore((s) => s.setTheme);
+  const hasAnyKey = serverKeyConfigured || Boolean(byokMasked);
   const setLanguage = useSettingsStore((s) => s.setLanguage);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
@@ -152,29 +155,38 @@ export function TopBar() {
 
               <DropdownMenu.Separator className="my-1 h-px bg-[var(--border-subtle)]" />
 
-              <DropdownMenu.Item
-                onSelect={(ev) => {
-                  ev.preventDefault();
-                  void syncModelsFromApi(true).then((res) => {
-                    if (res) {
-                      toast.success(`Synced ${res.totalFound} models • Best: ${res.recommendedDefault}`);
-                    } else {
-                      toast.error("Could not sync models. Check your API key.");
-                    }
-                  });
-                }}
-                className="mb-1 flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-[var(--accent-base)] outline-none transition hover:bg-[var(--accent-soft)]"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <RefreshCw className={cn("h-3 w-3", syncingModels && "animate-spin")} strokeWidth={1.75} />
-                  {syncingModels ? "Syncing live Gemini models..." : "Sync live best models"}
-                </span>
-                {settings.syncedModels.length > 0 && (
-                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
-                    {settings.syncedModels.length}
+              {hasAnyKey ? (
+                <DropdownMenu.Item
+                  onSelect={(ev) => {
+                    ev.preventDefault();
+                    void syncModelsFromApi(true).then((res) => {
+                      if (res) {
+                        setComposerModel(res.recommendedDefault);
+                        toast.success(`Live synced ${res.totalFound} models • Active: ${res.recommendedDefault}`);
+                      } else {
+                        toast.error("Live sync failed. Check your active key in API Key Vault.");
+                      }
+                    });
+                  }}
+                  className="mb-1 flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-[var(--status-emerald)] outline-none transition hover:bg-[var(--status-emerald-soft)]"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <RefreshCw className={cn("h-3 w-3", syncingModels && "animate-spin")} strokeWidth={1.75} />
+                    {syncingModels
+                      ? "Checking live models..."
+                      : settings.syncedModels.length > 0
+                        ? `Auto-synced (${settings.syncedModels.length} live)`
+                        : "Detect live models"}
                   </span>
-                )}
-              </DropdownMenu.Item>
+                </DropdownMenu.Item>
+              ) : (
+                <DropdownMenu.Item
+                  onSelect={() => openModal("settings", "api-key")}
+                  className="mb-1 flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-[var(--status-amber)] outline-none transition hover:bg-[var(--status-amber-soft)]"
+                >
+                  <span>Add API key to auto-detect live models</span>
+                </DropdownMenu.Item>
+              )}
 
               <div className="max-h-72 overflow-y-auto">
               {allModels.map((m) => {

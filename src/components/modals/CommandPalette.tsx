@@ -113,8 +113,19 @@ export function CommandPalette() {
               <PaletteItem onSelect={() => run(() => openModal("diagnostics"))}>
                 <Activity className="h-3.5 w-3.5" strokeWidth={1.75} /> Open Diagnostics HUD
               </PaletteItem>
-              <PaletteItem onSelect={() => run(() => void syncModelsFromApi(true))}>
-                <Sparkles className="h-3.5 w-3.5 text-[var(--status-cyan)]" strokeWidth={1.75} /> Sync live best Gemini models
+              <PaletteItem
+                onSelect={() =>
+                  run(() => {
+                    const st = useSettingsStore.getState();
+                    if (!st.serverKeyConfigured && !st.byokMasked) {
+                      openModal("settings", "api-key");
+                      return;
+                    }
+                    void syncModelsFromApi(true);
+                  })
+                }
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--status-cyan)]" strokeWidth={1.75} /> Re-check live Gemini models
               </PaletteItem>
               <PaletteItem onSelect={() => run(() => openModal("shortcuts"))}>
                 <Keyboard className="h-3.5 w-3.5" strokeWidth={1.75} /> Keyboard Shortcuts Guide

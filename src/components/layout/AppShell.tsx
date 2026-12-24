@@ -31,6 +31,9 @@ interface AppShellProps {
 
 export function AppShell({ initialChatId }: AppShellProps) {
   const hydrateSettings = useSettingsStore((s) => s.hydrate);
+  const syncedModels = useSettingsStore((s) => s.settings.syncedModels);
+  const autoSyncBestModel = useSettingsStore((s) => s.settings.autoSyncBestModel);
+  const defaultModelId = useSettingsStore((s) => s.settings.defaultModelId);
   const hydrateChats = useChatStore((s) => s.hydrate);
   const refreshSidebar = useChatStore((s) => s.refreshSidebar);
   const refreshVault = useChatStore((s) => s.refreshVault);
@@ -38,6 +41,8 @@ export function AppShell({ initialChatId }: AppShellProps) {
   const activeChatId = useChatStore((s) => s.activeChatId);
   const activeStreams = useChatStore((s) => s.activeStreams);
   const chats = useChatStore((s) => s.chats);
+  const composerModelId = useChatStore((s) => s.composerModelId);
+  const setComposerModel = useChatStore((s) => s.setComposerModel);
   const setComposerPersona = useChatStore((s) => s.setComposerPersona);
   const setComposerThinkingEffort = useChatStore((s) => s.setComposerThinkingEffort);
   const setComposerSearchEnabled = useChatStore((s) => s.setComposerSearchEnabled);
@@ -71,6 +76,15 @@ export function AppShell({ initialChatId }: AppShellProps) {
       }
     });
   }, [hydrateChats, hydrateSettings, initialChatId, selectChat]);
+
+  // Automatically keep the active composer model pointed at a LIVE discovered model
+  useEffect(() => {
+    if (syncedModels.length === 0) return;
+    const isCurrentAlive = syncedModels.some((m) => m.id === composerModelId);
+    if (!isCurrentAlive || (autoSyncBestModel && !activeChatId && composerModelId !== defaultModelId)) {
+      setComposerModel(defaultModelId);
+    }
+  }, [activeChatId, autoSyncBestModel, composerModelId, defaultModelId, setComposerModel, syncedModels]);
 
   // Multi-tab real-time sync listener
   useEffect(() => {
