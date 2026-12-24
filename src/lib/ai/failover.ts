@@ -63,23 +63,30 @@ export function classifyGeminiError(error: unknown): ClassifiedError {
     lower.includes("api_key_invalid") ||
     lower.includes("api key not valid") ||
     lower.includes("api_key_service_blocked") ||
+    lower.includes("api_key_http_referrer_blocked") ||
     lower.includes("permission_denied") ||
     lower.includes("unauthenticated") ||
     lower.includes("api keys are not supported")
   ) {
     const httpStatus = status === 403 ? 403 : 401;
-    const hint = lower.includes("api_key_service_blocked") || lower.includes("has not been used")
-      ? "Enable Generative Language API for this key in Google Cloud / AI Studio."
-      : lower.includes("api key not valid") || lower.includes("api_key_invalid")
-        ? "Key rejected as invalid or revoked — create a fresh key in Google AI Studio."
-        : lower.includes("permission_denied")
-          ? "Key lacks permission or referrer/API restrictions blocked this request."
-          : "Check that your key is active (Google AI Studio or Vertex Express Mode).";
+    const hint = lower.includes("api_key_http_referrer_blocked")
+      ? "This key has HTTP referrer restrictions. Allow server/unrestricted access in Google Cloud Credentials or create a fresh AI Studio key."
+      : lower.includes("api_key_service_blocked") || lower.includes("has not been used")
+        ? "Enable the Generative Language API for this project in Google Cloud / AI Studio."
+        : lower.includes("api key not valid") || lower.includes("api_key_invalid")
+          ? "Google rejected this key as invalid or revoked. Copy a fresh key from Google AI Studio (aistudio.google.com/app/api-keys)."
+          : lower.includes("api keys are not supported")
+            ? "Use a standard Gemini API key created inside Google AI Studio (not an OAuth-only Vertex credential)."
+            : lower.includes("permission_denied")
+              ? "Key lacks permission or restrictions blocked this request. Check key restrictions in Google AI Studio."
+              : "Check that your key is active in Google AI Studio.";
     return {
       retryable: false,
       statusCode: httpStatus,
       code: "INVALID_API_KEY",
-      userMessage: detail ? `${hint} (${detail})` : hint,
+      userMessage: detail && !detail.includes("API keys are not supported")
+        ? `${hint} (${detail})`
+        : hint,
       isRateLimit: false,
     };
   }

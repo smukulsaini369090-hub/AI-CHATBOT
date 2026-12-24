@@ -65,39 +65,76 @@ export function SettingsModal() {
 
   const [keyInput, setKeyInput] = useState("");
   const [showKey, setShowKey] = useState(false);
+  const [verifyBanner, setVerifyBanner] = useState<{
+    ok: boolean;
+    title: string;
+    detail: string;
+  } | null>(null);
   const [customModelId, setCustomModelId] = useState("");
   const [customModelLabel, setCustomModelLabel] = useState("");
   const [confirmWipe, setConfirmWipe] = useState(false);
 
-  const handleAddKeys = async () => {
+  const handleSaveAndVerifyKeys = async () => {
     const raw = keyInput.trim();
     if (!raw) return;
+    setVerifyBanner(null);
     const res = await addPersonalApiKeys(raw);
-    if (res.added === 0 && res.duplicates > 0) {
-      toast.info("All pasted keys are already in your vault.");
+    if (res.added === 0 && res.duplicates === 0) {
+      const msg = "No valid Gemini API key detected. Paste a complete key (no spaces inside each key).";
+      setVerifyBanner({ ok: false, title: "Invalid key format", detail: msg });
+      toast.error(msg);
       return;
     }
-    if (res.added === 0) {
-      toast.error("No valid keys found (10–512 chars, no spaces inside each key).");
-      return;
-    }
+
     setKeyInput("");
-    toast.success(
-      `Added ${res.added} key${res.added > 1 ? "s" : ""}${res.encrypted ? " (AES-GCM encrypted)" : ""}${res.duplicates ? ` • ${res.duplicates} skipped` : ""}${res.rejected ? ` • ${res.rejected} invalid` : ""}.`,
-    );
+    const testRes = await testAllApiKeys();
+    if (testRes.error || testRes.healthyCount === 0) {
+      const errDetail = testRes.error ?? "Google rejected the pasted key(s).";
+      setVerifyBanner({
+        ok: false,
+        title: `Saved (${res.added} added), but verification failed`,
+        detail: errDetail,
+      });
+      toast.error(errDetail);
+      return;
+    }
+
+    const syncRes = await syncModelsFromApi(true);
+    const title = `Verified ${testRes.healthyCount}/${testRes.totalCount} key${testRes.totalCount > 1 ? "s" : ""}`;
+    const detail = [
+      testRes.latencyMs !== undefined ? `${testRes.latencyMs}ms latency` : null,
+      res.encrypted ? "AES-GCM encrypted" : "session-only",
+      syncRes ? `synced ${syncRes.totalFound} models (best: ${syncRes.recommendedDefault})` : null,
+    ]
+      .filter(Boolean)
+      .join(" • ");
+    setVerifyBanner({ ok: true, title, detail });
+    toast.success(`${title} — ready to chat!`);
   };
 
   const handleTestPool = async () => {
-    const singleCandidate = keyInput.trim() && !/[\r\n,;\s]/.test(keyInput.trim())
-      ? keyInput.trim()
-      : undefined;
+    setVerifyBanner(null);
+    const singleCandidate =
+      keyInput.trim() && !/[\r\n,;\s]/.test(keyInput.trim())
+        ? keyInput.trim()
+        : undefined;
     const res = await testAllApiKeys(singleCandidate);
     if (res.error) {
+      setVerifyBanner({
+        ok: false,
+        title: "Key verification failed",
+        detail: res.error,
+      });
       toast.error(res.error);
     } else if (singleCandidate) {
+      const detail = `Valid key (${res.latencyMs ?? 0}ms). Click "Save & Verify" to store it encrypted and start chatting.`;
+      setVerifyBanner({ ok: true, title: "Key is valid!", detail });
       toast.success(`Key valid! Latency: ${res.latencyMs ?? 0}ms`);
     } else {
-      toast.success(`${res.healthyCount}/${res.totalCount} keys healthy${res.latencyMs ? ` (fastest ${res.latencyMs}ms)` : ""}.`);
+      const title = `${res.healthyCount}/${res.totalCount} keys healthy`;
+      const detail = res.latencyMs ? `Fastest response: ${res.latencyMs}ms` : "Pool ready.";
+      setVerifyBanner({ ok: res.healthyCount > 0, title, detail });
+      toast.success(`${title}${res.latencyMs ? ` (fastest ${res.latencyMs}ms)` : ""}.`);
     }
   };
 
@@ -558,10 +595,11 @@ export function SettingsModal() {
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      onClick={() => void handleAddKeys()}
-                      className="rounded-lg bg-[var(--accent-base)] px-3.5 py-1.5 font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
+                      disabled={testingKeys || !keyInput.trim()}
+                      onClick={() => void handleSaveAndVerifyKeys()}
+                      className="rounded-lg bg-[var(--accent-base)] px-3.5 py-1.5 font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
                     >
-                      Add Key(s)
+                      {testingKeys && keyInput.trim() ? "Verifying..." : "Save & Verify Key(s)"}
                     </button>
                     <button
                       type="button"
@@ -569,14 +607,15 @@ export function SettingsModal() {
                       onClick={() => void handleTestPool()}
                       className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-1)] px-3 py-1.5 font-medium hover:bg-[var(--bg-surface-3)] disabled:opacity-50"
                     >
-                      {testingKeys ? "Testing pool..." : keyInput.trim() ? "Test Key" : "Test All Keys"}
+                      {testingKeys ? "Testing..." : keyInput.trim() ? "Test Only" : "Test All Keys"}
                     </button>
                     {byokMasked && (
                       <button
                         type="button"
-                        onClick={() =>
-                          void forgetPersonalApiKey().then(() => toast.info("All personal keys wiped."))
-                        }
+                        onClick={() => {
+                          setVerifyBanner(null);
+                          void forgetPersonalApiKey().then(() => toast.info("All personal keys wiped."));
+                        }}
                         className="rounded-lg border border-[var(--status-crimson)]/40 bg-[var(--status-crimson-soft)] px-3 py-1.5 font-medium text-[var(--status-crimson)]"
                       >
                         Clear All
@@ -584,6 +623,49 @@ export function SettingsModal() {
                     )}
                   </div>
                 </div>
+
+                {/* Persistent inline verification result banner */}
+                {verifyBanner && (
+                  <div
+                    role={verifyBanner.ok ? "status" : "alert"}
+                    className={cn(
+                      "rounded-xl border px-3.5 py-2.5 text-xs",
+                      verifyBanner.ok
+                        ? "border-[var(--status-emerald)]/40 bg-[var(--status-emerald-soft)] text-[var(--text-primary)]"
+                        : "border-[var(--status-crimson)]/40 bg-[var(--status-crimson-soft)] text-[var(--text-primary)]",
+                    )}
+                  >
+                    <div className="font-semibold">{verifyBanner.title}</div>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                      {verifyBanner.detail}
+                    </p>
+                  </div>
+                )}
+
+                {/* Concise onboarding guide when no keys are stored yet */}
+                {byokKeysMeta.length === 0 && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)]/70 p-3 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                    <div className="mb-1 font-semibold text-[var(--text-primary)]">
+                      How to get a working free Gemini API key (30s):
+                    </div>
+                    <ol className="list-decimal space-y-0.5 pl-4">
+                      <li>
+                        Open{" "}
+                        <a
+                          href="https://aistudio.google.com/app/api-keys"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-[var(--accent-base)] underline"
+                        >
+                          Google AI Studio → API Keys
+                        </a>
+                        .
+                      </li>
+                      <li>Click <strong>Create API key</strong> and select any project (for rotation, create keys in 2–3 separate projects).</li>
+                      <li>Paste the key above (quotes or <code>GEMINI_API_KEY=</code> prefixes are cleaned automatically) and click <strong>Save &amp; Verify Key(s)</strong>.</li>
+                    </ol>
+                  </div>
+                )}
 
                 {/* Encrypted pool list */}
                 {byokKeysMeta.length > 0 && (
@@ -622,6 +704,11 @@ export function SettingsModal() {
                                 <div className="font-mono text-[10px] text-[var(--text-muted)]">
                                   {k.lastLatencyMs !== undefined ? `${k.lastLatencyMs}ms` : ""}
                                   {k.lastModel ? ` • ${k.lastModel}` : ""}
+                                </div>
+                              )}
+                              {k.lastError && k.lastStatus !== "ok" && (
+                                <div className="mt-0.5 line-clamp-2 text-[10px] text-[var(--status-crimson)]">
+                                  {k.lastError}
                                 </div>
                               )}
                             </div>

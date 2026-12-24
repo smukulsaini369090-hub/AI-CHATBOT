@@ -56,9 +56,9 @@ interface TestedKeyResult {
 
 /**
  * POST /api/health — Live multi-key validator & latency ping tester.
- * Automatically probes BOTH Google AI Studio (generativelanguage.googleapis.com)
- * and Vertex AI Express Mode (aiplatform.googleapis.com), caching the working
- * backend per SHA-256 fingerprint, and returning actionable sanitized errors.
+ * Always tries Google AI Studio (generativelanguage.googleapis.com/v1beta) first.
+ * Only tries Vertex AI Express Mode for `AQ.` keys, and never overwrites the real
+ * AI Studio error with Vertex's misleading OAuth2 message.
  */
 export async function POST(request: Request): Promise<Response> {
   const requestId = crypto.randomUUID();
@@ -88,10 +88,12 @@ export async function POST(request: Request): Promise<Response> {
     let lastStatus: KeyHealthStatus = "error";
     let lastStatusCode = 401;
     let lastError = "Key check failed.";
+    let primaryError: { status: KeyHealthStatus; statusCode: number; message: string } | null = null;
 
     const backends = getCandidateBackends(keyEntry.key);
 
-    for (const backend of backends) {
+    for (let bIdx = 0; bIdx < backends.length; bIdx += 1) {
+      const backend = backends[bIdx]!;
       if (passed) break;
       const ai = createGeminiClient(keyEntry.key, backend);
       let backendRejectedKey = false;
@@ -122,39 +124,57 @@ export async function POST(request: Request): Promise<Response> {
           break;
         } catch (err) {
           const classified = classifyGeminiError(err);
-          lastError = classified.userMessage;
-          lastStatusCode = classified.statusCode;
+          const rawMsg = err instanceof Error ? err.message : String(err ?? "");
+          const isVertexOAuthRejection =
+            backend === "vertex-express" && /api keys are not supported/i.test(rawMsg);
+
+          if (bIdx === 0 && !primaryError) {
+            primaryError = {
+              status: classified.isRateLimit
+                ? "rate_limited"
+                : classified.code === "INVALID_API_KEY"
+                  ? "invalid"
+                  : "error",
+              statusCode: classified.statusCode,
+              message: classified.userMessage,
+            };
+          }
+
+          if (!isVertexOAuthRejection) {
+            lastError = classified.userMessage;
+            lastStatusCode = classified.statusCode;
+          }
 
           if (classified.code === "INVALID_API_KEY") {
-            lastStatus = "invalid";
+            if (!isVertexOAuthRejection) lastStatus = "invalid";
             backendRejectedKey = true;
-            break; // Try next backend (e.g. vertex-express) instead of more models
+            break;
           }
           if (classified.isRateLimit) {
             lastStatus = "rate_limited";
             continue;
           }
-          lastStatus = "error";
+          if (!isVertexOAuthRejection) lastStatus = "error";
         }
       }
 
       if (!passed && !backendRejectedKey && lastStatus === "rate_limited") {
-        // Valid key on this backend, just rate-limited right now
         setKeyBackend(keyEntry.key, backend);
         break;
       }
     }
 
     if (!passed) {
+      const chosen = primaryError ?? { status: lastStatus, statusCode: lastStatusCode, message: lastError };
       results.push({
         id: keyEntry.id,
         label: keyEntry.label,
         masked: keyEntry.masked,
         source: keyEntry.source,
-        status: lastStatus,
-        statusCode: lastStatusCode,
+        status: chosen.status,
+        statusCode: chosen.statusCode,
         latencyMs: Date.now() - keyStart,
-        error: lastError,
+        error: chosen.message,
       });
     }
   }

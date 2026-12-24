@@ -94,17 +94,37 @@ describe("Multi-key pool & rotation pipeline", () => {
       { model: "gemini-2.5-flash", key: "key-1" },
     ]);
   });
-  it("caches winning backend (AI Studio vs Vertex Express) and surfaces actionable error detail", () => {
-    const key = "sample-express-key-0123456789";
-    expect(getCandidateBackends(key)).toEqual(["gemini", "vertex-express"]);
-    setKeyBackend(key, "vertex-express");
-    expect(getCandidateBackends(key)).toEqual(["vertex-express", "gemini"]);
+  it("routes AIza keys strictly to Google AI Studio and never Vertex Express; AQ. keys probe both", () => {
+    const aizaKey = "AIza-sample-unit-test-only";
+    expect(getCandidateBackends(aizaKey)).toEqual(["gemini"]);
 
-    const classified = classifyGeminiError(
+    const aqKey = "AQ.sample-express-unit-test";
+    expect(getCandidateBackends(aqKey)).toEqual(["gemini", "vertex-express"]);
+    setKeyBackend(aqKey, "vertex-express");
+    expect(getCandidateBackends(aqKey)).toEqual(["vertex-express", "gemini"]);
+
+    const apiDisabled = classifyGeminiError(
       new Error('403 {"error":{"message":"Generative Language API has not been used in project"}}'),
     );
-    expect(classified.statusCode).toBe(403);
-    expect(classified.userMessage).toContain("Generative Language API");
+    expect(apiDisabled.statusCode).toBe(403);
+    expect(apiDisabled.userMessage).toContain("Generative Language API");
+
+    const referrerBlocked = classifyGeminiError(
+      new Error('403 {"error":{"message":"Requests from referer blocked API_KEY_HTTP_REFERRER_BLOCKED"}}'),
+    );
+    expect(referrerBlocked.userMessage).toContain("HTTP referrer restrictions");
+
+    const oauthErr = classifyGeminiError(
+      new Error('401 {"error":{"message":"API keys are not supported by this API. Expected OAuth2"}}'),
+    );
+    expect(oauthErr.userMessage).toContain("Google AI Studio");
+    expect(oauthErr.userMessage).not.toContain("Expected OAuth2");
+  });
+
+  it("strips .env prefix, quotes, and zero-width chars when pasting keys", () => {
+    const parsed = parseBulkApiKeys('\u200BGEMINI_API_KEY="AQ.sample-quoted-alpha"\nexport GEMINI_API_KEYS=\'legacy-quoted-beta\'');
+    expect(parsed.valid).toEqual(["AQ.sample-quoted-alpha", "legacy-quoted-beta"]);
+    expect(parsed.rejectedCount).toBe(0);
   });
 });
 

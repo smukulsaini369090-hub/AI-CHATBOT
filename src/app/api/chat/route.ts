@@ -348,10 +348,12 @@ export async function POST(request: Request): Promise<Response> {
           try {
             let winningBackend: KeyBackend = candidateBackends[0] ?? "gemini";
             let streamOpened = false;
+            let primaryOpenErr: unknown;
             let lastOpenErr: unknown;
             let responseStream: Awaited<ReturnType<ReturnType<typeof createGeminiClient>["models"]["generateContentStream"]>> | null = null;
 
-            for (const backend of candidateBackends) {
+            for (let bIdx = 0; bIdx < candidateBackends.length; bIdx += 1) {
+              const backend = candidateBackends[bIdx]!;
               try {
                 const ai = createGeminiClient(activeKey.key, backend);
                 responseStream = await ai.models.generateContentStream({
@@ -364,9 +366,12 @@ export async function POST(request: Request): Promise<Response> {
                 streamOpened = true;
                 break;
               } catch (openErr) {
-                lastOpenErr = openErr;
+                if (bIdx === 0) primaryOpenErr = openErr;
+                const rawMsg = openErr instanceof Error ? openErr.message : String(openErr ?? "");
+                const isVertexOAuth =
+                  backend === "vertex-express" && /api keys are not supported/i.test(rawMsg);
+                if (!isVertexOAuth) lastOpenErr = openErr;
                 const openClassified = classifyGeminiError(openErr);
-                // Only auto-fallback to Vertex Express / AI Studio on auth rejection
                 if (openClassified.code !== "INVALID_API_KEY") {
                   throw openErr;
                 }
@@ -374,7 +379,7 @@ export async function POST(request: Request): Promise<Response> {
             }
 
             if (!streamOpened || !responseStream) {
-              throw lastOpenErr ?? new Error("Unable to authenticate with Gemini or Vertex Express.");
+              throw primaryOpenErr ?? lastOpenErr ?? new Error("Unable to authenticate with Gemini API.");
             }
             void winningBackend;
 

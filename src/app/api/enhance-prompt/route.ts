@@ -76,9 +76,11 @@ export async function POST(request: Request): Promise<Response> {
     try {
       const backends = getCandidateBackends(slot.key.key);
       let enhanced = "";
+      let primaryOpenErr: unknown;
       let lastOpenErr: unknown;
 
-      for (const backend of backends) {
+      for (let bIdx = 0; bIdx < backends.length; bIdx += 1) {
+        const backend = backends[bIdx]!;
         try {
           const ai = createGeminiClient(slot.key.key, backend);
           const result = await ai.models.generateContent({
@@ -93,16 +95,21 @@ export async function POST(request: Request): Promise<Response> {
           });
           setKeyBackend(slot.key.key, backend);
           enhanced = (result.text ?? "").trim();
+          primaryOpenErr = undefined;
           lastOpenErr = undefined;
           break;
         } catch (openErr) {
-          lastOpenErr = openErr;
+          if (bIdx === 0) primaryOpenErr = openErr;
+          const rawMsg = openErr instanceof Error ? openErr.message : String(openErr ?? "");
+          const isVertexOAuth =
+            backend === "vertex-express" && /api keys are not supported/i.test(rawMsg);
+          if (!isVertexOAuth) lastOpenErr = openErr;
           if (classifyGeminiError(openErr).code !== "INVALID_API_KEY") {
             throw openErr;
           }
         }
       }
-      if (lastOpenErr) throw lastOpenErr;
+      if (primaryOpenErr || lastOpenErr) throw primaryOpenErr ?? lastOpenErr;
       if (!enhanced) continue;
 
       logServerEvent({

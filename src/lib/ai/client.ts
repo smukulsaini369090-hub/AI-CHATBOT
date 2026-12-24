@@ -28,12 +28,21 @@ export function setKeyBackend(apiKey: string, backend: KeyBackend): void {
   keyBackendCache.set(getKeyFingerprint(apiKey), backend);
 }
 
-/** Return ordered backends to probe for a given key (uses cached winner first). */
+/**
+ * Return ordered backends to probe for a given key:
+ * - Standard `AIza...` keys belong strictly to Google AI Studio (never Vertex AI,
+ *   which always rejects standard API keys with misleading OAuth2 errors).
+ * - `AQ.` keys can be Google AI Studio Auth keys or Vertex Express Mode keys,
+ *   so probe AI Studio first and Vertex Express second (caching any winner).
+ */
 export function getCandidateBackends(apiKey: string): KeyBackend[] {
   const cached = getKeyBackend(apiKey);
   if (cached === "vertex-express") return ["vertex-express", "gemini"];
-  if (cached === "gemini") return ["gemini", "vertex-express"];
-  return ["gemini", "vertex-express"];
+  if (cached === "gemini") return ["gemini"];
+  if (apiKey.trim().startsWith("AQ.")) {
+    return ["gemini", "vertex-express"];
+  }
+  return ["gemini"];
 }
 
 export function getKeyFingerprint(apiKey: string): string {
@@ -181,7 +190,7 @@ export function resolveGeminiApiKey(headers: Headers): ResolvedApiKey | null {
 
 /**
  * Construct an official GoogleGenAI SDK client instance.
- * - "gemini" -> Google AI Studio / Gemini Developer API (generativelanguage.googleapis.com)
+ * - "gemini" -> Google AI Studio / Gemini Developer API (v1beta for full preview + thinking + grounding support)
  * - "vertex-express" -> Vertex AI Express Mode (aiplatform.googleapis.com)
  */
 export function createGeminiClient(apiKey: string, backend?: KeyBackend): GoogleGenAI {
@@ -189,7 +198,11 @@ export function createGeminiClient(apiKey: string, backend?: KeyBackend): Google
   if (resolved === "vertex-express") {
     return new GoogleGenAI({ vertexai: true, apiKey });
   }
-  return new GoogleGenAI({ apiKey });
+  return new GoogleGenAI({
+    vertexai: false,
+    apiKey,
+    httpOptions: { apiVersion: "v1beta" },
+  });
 }
 
 export function getServerKeyCount(): number {

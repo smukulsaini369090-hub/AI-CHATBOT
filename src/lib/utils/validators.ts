@@ -235,12 +235,17 @@ export function isPlausibleGeminiApiKey(key: string): boolean {
 
 /**
  * Parse single or bulk pasted API keys separated by newlines, commas, semicolons, or whitespace.
- * Preserves priority order, deduplicates, and separates valid vs rejected entries.
+ * Automatically strips common copy-paste artifacts: zero-width spaces, surrounding quotes,
+ * and `GEMINI_API_KEY=` / `export ` prefixes.
  */
 export function parseBulkApiKeys(raw: string): { valid: string[]; rejectedCount: number } {
-  const parts = raw
+  const cleanedRaw = raw
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .replace(/^\s*(?:export\s+)?GEMINI_API_KEYS?\s*=\s*/gim, "");
+
+  const parts = cleanedRaw
     .split(/[\r\n,;\s]+/)
-    .map((p) => p.trim())
+    .map((p) => p.trim().replace(/^["'`]+|["'`]+$/g, ""))
     .filter(Boolean);
 
   const seen = new Set<string>();
