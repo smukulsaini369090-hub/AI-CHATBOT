@@ -100,7 +100,9 @@ export function DeepThinkAccordion({
           <span className={cn("truncate tabular-nums", isThinkingActive && "text-shimmer font-semibold")}>
             {isThinkingActive
               ? `Thinking... ${formatDurationMs(elapsedMs)}`
-              : `Thought for ${formatDurationMs(durationMs ?? elapsedMs)} • ${displayTokens} tokens`}
+              : (durationMs ?? elapsedMs) >= 100
+                ? `Thought for ${formatDurationMs(durationMs ?? elapsedMs)} • ${displayTokens} tokens`
+                : `Thought • ${displayTokens} tokens`}
           </span>
           {thinkingEffort && thinkingEffort !== "off" && (
             <span className="hidden rounded-full border border-[var(--status-violet)]/30 bg-[var(--status-violet-soft)] px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-[var(--status-violet)] sm:inline-block">

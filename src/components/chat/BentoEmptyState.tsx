@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Code2,
@@ -47,11 +47,13 @@ export function BentoEmptyState({ onPickStarter }: BentoEmptyStateProps) {
 
   const hasApiKey = serverKeyConfigured || Boolean(byokMasked);
 
-  const greeting = useMemo(() => {
+  // Compute local-timezone greeting strictly on the client to prevent SSR hydration mismatch (#418)
+  const [greeting, setGreeting] = useState("Welcome");
+  useEffect(() => {
     const hour = new Date().getHours();
-    if (hour < 12) return "Good morning";
-    if (hour < 17) return "Good afternoon";
-    return "Good evening";
+    if (hour < 12) setGreeting("Good morning");
+    else if (hour < 17) setGreeting("Good afternoon");
+    else setGreeting("Good evening");
   }, []);
 
   const activePersona = getAllPersonas().find((p) => p.id === composerPersonaId);

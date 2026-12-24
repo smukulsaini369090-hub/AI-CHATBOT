@@ -9,7 +9,7 @@ export type ModelGeneration = "legacy-2x" | "gemini-3.5-lite" | "gemini-3x" | "g
  * robotics, etc.) that cannot serve standard `generateContent` text chat.
  */
 export const NON_CHAT_MODEL_PATTERN =
-  /(embedding|embed|imagen|veo|lyria|aqa|robotics|computer-use|tts|native-audio|whisper|bison|gecko|learnlm|live-preview|-live$|dialog|realtime|transcribe|image-generation|image-preview|nano-banana|gemma)/i;
+  /(embedding|embed|imagen|veo|lyria|aqa|robotics|computer-use|tts|native-audio|whisper|bison|gecko|learnlm|live-preview|-live(?:-|$)|dialog|realtime|transcribe|image-generation|image-preview|nano-banana|gemma)/i;
 
 /**
  * Retired, shut down, or superseded Gemini API chat models (late 2026).
@@ -116,10 +116,16 @@ export function buildThinkingConfig(
         thinkingLevel = ThinkingLevel.HIGH;
         break;
       case "auto":
-      default:
-        thinkingLevel = allowsMinimal ? ThinkingLevel.MINIMAL : ThinkingLevel.MEDIUM;
+      default: {
+        const isDeepReasoningModel = /^gemini-4-(?:carbon|neon)(?:-|$)/i.test(normalizeModelId(modelId));
+        thinkingLevel = allowsMinimal
+          ? ThinkingLevel.MINIMAL
+          : isDeepReasoningModel
+            ? ThinkingLevel.MEDIUM
+            : ThinkingLevel.LOW;
         defaultIncludeThoughts = !allowsMinimal;
         break;
+      }
     }
 
     return {

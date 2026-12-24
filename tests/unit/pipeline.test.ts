@@ -155,6 +155,8 @@ describe("Model capabilities & late-2026 breaking-change guards", () => {
       "gemini-3.7-flash",
       "gemini-4-argon",
       "gemini-4-live",
+      "gemini-live-1",
+      "gemini-live-duplex-1",
       "gemini-3.8-flash-tts",
       "gemini-nano-banana-2.1",
       "text-embedding-004",
@@ -197,6 +199,14 @@ describe("Model capabilities & late-2026 breaking-change guards", () => {
     const liteOff = buildThinkingConfig("gemini-3.5-flash-lite", "off");
     expect(liteOff?.thinkingLevel).toBe(ThinkingLevel.MINIMAL);
     expect(liteOff?.thinkingBudget).toBeUndefined();
+
+    const h4Auto = buildThinkingConfig("gemini-4-hydrogen", "auto");
+    expect(h4Auto?.thinkingLevel).toBe(ThinkingLevel.LOW);
+    expect(h4Auto?.includeThoughts).toBe(true);
+
+    const carbonAuto = buildThinkingConfig("gemini-4-carbon", "auto");
+    expect(carbonAuto?.thinkingLevel).toBe(ThinkingLevel.MEDIUM);
+    expect(carbonAuto?.includeThoughts).toBe(true);
 
     const carbonHigh = buildThinkingConfig("gemini-4-carbon", "high");
     expect(carbonHigh?.thinkingLevel).toBe(ThinkingLevel.HIGH);

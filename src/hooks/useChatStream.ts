@@ -322,9 +322,9 @@ export function useChatStream() {
                 break;
 
               case "thought":
-                if (thinkingStartedAt === undefined) thinkingStartedAt = Date.now();
+                if (thinkingStartedAt === undefined) thinkingStartedAt = now;
                 accThought += ev.text;
-                reasoningDurationMs = Date.now() - thinkingStartedAt;
+                reasoningDurationMs = Math.max(100, Date.now() - thinkingStartedAt);
                 useChatStore.getState().setStreamStatus(chatId, {
                   phase: "thinking",
                   label: "Thinking...",
@@ -339,7 +339,7 @@ export function useChatStream() {
 
               case "token":
                 if (thinkingStartedAt !== undefined && reasoningDurationMs === undefined) {
-                  reasoningDurationMs = Date.now() - thinkingStartedAt;
+                  reasoningDurationMs = Math.max(100, Date.now() - thinkingStartedAt);
                 }
                 accContent += ev.text;
                 useChatStore.getState().setStreamStatus(chatId, {
