@@ -9,8 +9,8 @@ Engineered by **Mukul Saini**, powered by the **Google Gemini API**.
 ## Business & Zero-Cost Model
 
 - **Developer Cost: ₹0 / $0 mandatory spend.** Runs out-of-the-box on Vercel Hobby Free Tier, GitHub Actions Free Tier, IndexedDB local storage, and user-supplied Gemini API keys.
-- **Free Forever (BYOK):** Every flagship feature — active Gemini 4 / 3.8 / 3.5-Flash-Lite models, encrypted multi-key AES-GCM rotation vault (up to 20 keys), DeepThink reasoning traces, Google Search grounding citations, sandboxed Live Artifacts, offline PWA shell, Voice STT/TTS, import/export, and DAG branching — works free forever.
-- **Optional Hosted Pro / Team (Env-Flagged):** Clean entitlements & billing adapter (`src/config/plans.ts`, `src/lib/billing/provider.ts`) supporting Razorpay (INR/UPI) or Stripe (USD) strictly when merchant keys are configured. When unset, zero fake checkout buttons are rendered.
+- **Nexus Free (Forever — ₹0):** Every Nexus AI 3D feature unlocked free forever using Google AI Studio's free-tier API keys (up to 20 keys rotated in the encrypted AES-GCM vault).
+- **Direct Provider Premium Unlocks (`₹0` to developer):** Users who want high-quota Gemini 4 Carbon/Neon, zero data-training privacy terms, heavy multimodal/search bursts, or cross-device Supabase/Upstash/Vercel cloud sync pay **the vendor directly** — zero middleman billing or reseller markup.
 
 ---
 

@@ -3,9 +3,9 @@
 ## 1. Scope, Attribution & ₹0 Cost Constraints
 - **Product:** **Nexus AI 3D** — engineered by **Mukul Saini**, powered by the official `@google/genai` SDK (`>=3.12.0`).
 - **Developer Infrastructure Cost:** **Strictly ₹0 / $0 mandatory spend.** All default features run on Vercel Hobby Free Tier + GitHub Actions Free Tier + client-side IndexedDB (Dexie.js) + user-supplied BYOK Gemini API keys.
-- **Freemium User Model:**
-  - **Free Forever (₹0):** Complete local-first workspace, unlimited chats/folders/Gems/memories, encrypted AES-GCM multi-key BYOK rotation, active Gemini 4 / 3.8 / 3.5-Flash-Lite models, DeepThink reasoning traces, sandboxed Live Artifacts, Google Search grounding, Voice STT/TTS, import/export, offline PWA shell.
-  - **Optional Hosted Pro / Team (Env-Flagged Monetization):** Managed Gemini quota (no BYOK setup required), cross-device Cloud Sync (Supabase Postgres RLS), distributed Redis burst limits, shared team workspaces/prompts, audit log exports. Payment rails (Razorpay for INR/UPI + Stripe for global) remain **honestly gated behind env vars** — zero fake checkout buttons or stubbed billing.
+- **Zero-Middleman Dual-Tier User Model:**
+  - **Nexus Free (Forever — ₹0):** Every capability Nexus AI 3D can provide free (local-first workspace, unlimited chats/folders/Gems/memories, encrypted AES-GCM 20-key BYOK rotation, active Gemini 4 Hydrogen / 3.8 Flash / 3.5 Flash-Lite free-tier quotas, DeepThink, Live Artifacts, Google Search grounding, Voice STT/TTS, import/export, offline PWA).
+  - **Direct Provider Paid Unlocks (`₹0` to developer):** Capabilities that inherently require paid vendor tiers (Google Paid API high-quota Gemini 4 Carbon/Neon, zero data-training privacy terms, massive PDF/audio/grounding bursts, or user-owned Supabase / Upstash / Vercel cloud sync & team infrastructure) are billed **directly between the user and the company** with zero middleman reseller markup.
 - **Explicit Non-Goals:** Mandatory login before chatting, mandatory paid DB/Redis, legacy Streamlit (`app.py`), hardcoded credentials, or autonomous `git push`.
 
 ## 2. Tradeoff Matrix

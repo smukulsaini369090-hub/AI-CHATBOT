@@ -581,6 +581,18 @@ export function SettingsModal() {
                   <p className="mt-1 text-[var(--text-secondary)]">
                     Add 1 or multiple Gemini API keys (AIza... / AQ....). Every key is encrypted locally with Web Crypto AES-GCM. When a key hits 429 quota limits or fails, Nexus automatically rotates to the next healthy key on the same flagship model.
                   </p>
+                  <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                    Free-tier keys work free forever. Want higher Carbon/Neon limits or zero data training? Enable paid billing directly on{" "}
+                    <a
+                      href="https://aistudio.google.com/app/billing"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-medium text-[var(--accent-base)] underline"
+                    >
+                      Google AI Studio Billing
+                    </a>{" "}
+                    (₹0 goes to the developer).
+                  </p>
                 </div>
 
                 <ToggleRow

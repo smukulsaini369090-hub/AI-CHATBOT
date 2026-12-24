@@ -74,15 +74,18 @@ test.describe("Nexus AI 3D v2.1 Institutional E2E", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });
 
-  test("opens Plans modal showing Free (BYOK) at ₹0 with honest hosted billing state", async ({
+  test("opens Free/Pro modal showing ₹0 free tier and direct provider paid links", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
-    await page.getByRole("button", { name: "Plans", exact: true }).click();
-    await expect(page.getByRole("dialog", { name: /Nexus AI 3D Plans/i })).toBeVisible();
-    await expect(page.getByText("Free (BYOK)")).toBeVisible();
-    await expect(page.getByText("₹0")).toBeVisible();
+    await page.getByRole("button", { name: "Free/Pro", exact: true }).click();
+    await expect(
+      page.getByRole("dialog", { name: /Free Forever and Direct Provider Upgrades/i }),
+    ).toBeVisible();
+    await expect(page.getByText("Nexus Free (Forever)")).toBeVisible();
+    await expect(page.getByText("Google Paid API (Direct)")).toBeVisible();
+    await expect(page.getByText("Own Cloud & Team Infra")).toBeVisible();
   });
 
   test("/offline fallback page and /api/health readiness endpoint respond cleanly", async ({

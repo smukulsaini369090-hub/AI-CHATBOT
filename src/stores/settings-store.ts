@@ -145,7 +145,7 @@ interface SettingsState {
   accessCode: string;
   rateLimitBackend: "redis" | "memory";
   cloudSyncEnabled: boolean;
-  billingMode: "byok-free" | "hosted-plans";
+  billingMode: "direct-provider" | "hosted-plans";
   billingNote: string;
 
   /** Full decrypted pool kept strictly in RAM; never exposed in exports/logs. */
@@ -212,7 +212,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   accessCode: "",
   rateLimitBackend: "memory",
   cloudSyncEnabled: false,
-  billingMode: "byok-free",
+  billingMode: "direct-provider",
   billingNote: "",
 
   byokEntries: [],
@@ -504,7 +504,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         accessCodeRequired?: boolean;
         rateLimitBackend?: "redis" | "memory";
         cloudSyncEnabled?: boolean;
-        billingMode?: "byok-free" | "hosted-plans";
+        billingMode?: "direct-provider" | "hosted-plans";
         billingNote?: string;
       };
       set({
@@ -513,7 +513,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         accessCodeRequired: Boolean(data.accessCodeRequired),
         rateLimitBackend: data.rateLimitBackend ?? "memory",
         cloudSyncEnabled: Boolean(data.cloudSyncEnabled),
-        billingMode: data.billingMode ?? "byok-free",
+        billingMode: data.billingMode ?? "direct-provider",
         billingNote: data.billingNote ?? "",
       });
     } catch {

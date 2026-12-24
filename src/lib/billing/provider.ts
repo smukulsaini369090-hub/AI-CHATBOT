@@ -1,20 +1,23 @@
-export type BillingProvider = "none" | "razorpay" | "stripe";
+export type BillingProvider = "direct-provider" | "razorpay" | "stripe";
 
 export interface BillingStatus {
   provider: BillingProvider;
   hostedPlansEnabled: boolean;
-  mode: "byok-free" | "hosted-plans";
-  currency: "INR" | "USD";
+  mode: "direct-provider" | "hosted-plans";
+  developerCostInr: 0;
   checkoutNote: string;
 }
 
 /**
- * Env-gated payment provider resolver (zero secrets exposed to client).
- * When no merchant keys are configured, Nexus AI 3D runs cleanly in `byok-free`
- * mode at ₹0 developer cost with ZERO fake checkout actions.
+ * Zero-middleman billing resolver (zero secrets exposed to client).
+ * Default mode is `direct-provider`: users get every Nexus AI 3D feature free
+ * forever (`₹0` to developer) and pay upstream providers (Google / Supabase /
+ * Upstash / Vercel) directly only for paid quotas, privacy SLAs, or cloud hosting.
  */
 export function getBillingStatus(): BillingStatus {
-  const configured = (process.env.NEXUS_BILLING_PROVIDER ?? "none").trim().toLowerCase();
+  const configured = (process.env.NEXUS_BILLING_PROVIDER ?? "direct-provider")
+    .trim()
+    .toLowerCase();
 
   if (
     configured === "razorpay" &&
@@ -24,8 +27,8 @@ export function getBillingStatus(): BillingStatus {
       provider: "razorpay",
       hostedPlansEnabled: true,
       mode: "hosted-plans",
-      currency: "INR",
-      checkoutNote: "Secured by Razorpay (UPI / Cards / NetBanking).",
+      developerCostInr: 0,
+      checkoutNote: "Optional operator-hosted billing enabled via Razorpay.",
     };
   }
 
@@ -34,17 +37,17 @@ export function getBillingStatus(): BillingStatus {
       provider: "stripe",
       hostedPlansEnabled: true,
       mode: "hosted-plans",
-      currency: "USD",
-      checkoutNote: "Secured by Stripe.",
+      developerCostInr: 0,
+      checkoutNote: "Optional operator-hosted billing enabled via Stripe.",
     };
   }
 
   return {
-    provider: "none",
+    provider: "direct-provider",
     hostedPlansEnabled: false,
-    mode: "byok-free",
-    currency: "INR",
+    mode: "direct-provider",
+    developerCostInr: 0,
     checkoutNote:
-      "Hosted billing is not enabled on this deployment. Free (BYOK) gives you full access with your own Gemini API key at ₹0.",
+      "Nexus AI 3D never acts as a billing middleman. Core features are free forever; paid API quotas and cloud infrastructure are billed directly between you and the provider.",
   };
 }

@@ -521,9 +521,9 @@ export function Sidebar() {
             type="button"
             onClick={() => openModal("plans")}
             className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/70 px-2 py-2 text-[10px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--accent-border)] hover:text-[var(--accent-base)]"
-            title="Free Forever & Optional Hosted Plans"
+            title="Free Forever & Direct Provider Upgrades"
           >
-            Plans
+            Free/Pro
           </button>
         </div>
 

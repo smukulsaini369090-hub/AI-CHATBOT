@@ -207,6 +207,16 @@ export function TopBar() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-[var(--text-primary)]">{m.label}</span>
                       <div className="flex items-center gap-1">
+                        {m.costTier === "premium" && (
+                          <span className="rounded bg-[var(--status-amber-soft)] px-1 py-0.5 font-mono text-[9px] text-[var(--status-amber)]">
+                            PAID
+                          </span>
+                        )}
+                        {m.costTier === "free-friendly" && (
+                          <span className="rounded bg-[var(--status-emerald-soft)] px-1 py-0.5 font-mono text-[9px] text-[var(--status-emerald)]">
+                            FREE
+                          </span>
+                        )}
                         {m.supportsThinking && (
                           <span className="rounded bg-[var(--status-violet-soft)] px-1 py-0.5 font-mono text-[9px] text-[var(--status-violet)]">
                             THINK

@@ -1,107 +1,157 @@
-export type PlanTierId = "free" | "pro" | "team";
+export type PlanTierId = "free-byok" | "google-paid-direct" | "cloud-infra-direct";
+
+export interface ProviderBillingLink {
+  label: string;
+  url: string;
+  summary: string;
+}
 
 export interface PlanEntitlements {
-  managedApiCredits: boolean;
-  cloudSync: boolean;
-  distributedPriorityLimits: boolean;
-  sharedTeamWorkspaces: boolean;
-  auditLogExports: boolean;
+  developerFeeInr: 0;
+  directProviderBilling: boolean;
+  highQuotaCarbonNeon: boolean;
+  zeroTrainingGuarantee: boolean;
+  cloudSyncReady: boolean;
+  distributedRateLimits: boolean;
   maxByokKeys: number;
-  maxRpm: number;
 }
 
 export interface PlanDefinition {
   id: PlanTierId;
   name: string;
+  payerLabel: string;
+  priceDisplay: string;
   tagline: string;
-  priceInrMonthly: number;
-  priceUsdMonthly: number;
   highlighted?: boolean;
-  badge?: string;
+  badge: string;
   features: readonly string[];
+  billingLinks: readonly ProviderBillingLink[];
   entitlements: PlanEntitlements;
 }
 
 /**
- * Dual-Mode Freemium Catalog:
- * - Developer cost remains ₹0/month: the Free (BYOK) tier runs completely locally
- *   with user-supplied Gemini keys and zero mandatory cloud services.
- * - Hosted Pro / Team tiers unlock managed quota, Cloud Sync, and team collaboration
- *   only when the operator enables Razorpay or Stripe via server env variables.
+ * Zero-Middleman Dual-Tier Architecture:
+ * - Developer cost: strictly ₹0 forever. Every feature Nexus AI 3D can provide
+ *   without paying an upstream vendor is 100% unlocked free forever.
+ * - Direct-Provider Paid Tiers: Capabilities that inherently require paid API
+ *   quotas, privacy SLAs, or cloud databases are unlocked by paying the company
+ *   (Google / Supabase / Upstash / Vercel) directly — zero commission, zero
+ *   developer middleman billing.
  */
 export const NEXUS_PLANS: readonly PlanDefinition[] = [
   {
-    id: "free",
-    name: "Free (BYOK)",
-    tagline: "Full local-first flagship — free forever with your own Gemini API key(s).",
-    priceInrMonthly: 0,
-    priceUsdMonthly: 0,
-    badge: "Active Forever",
+    id: "free-byok",
+    name: "Nexus Free (Forever)",
+    payerLabel: "₹0 to developer • ₹0 to Google (Free Tier)",
+    priceDisplay: "₹0",
+    tagline:
+      "Every Nexus AI 3D feature unlocked completely free using Google AI Studio's free-tier API keys.",
+    badge: "Unlocked Free",
     features: [
-      "All active Gemini 4, 3.8 Flash & 3.5 Flash-Lite models",
-      "Encrypted multi-key AES-GCM rotation vault (up to 20 keys)",
+      "Full Next.js workspace, OKLCH themes, Command Palette (Cmd+K) & offline PWA",
+      "Active Gemini 4 Hydrogen, 3.8 Flash & 3.5 Flash-Lite (Google free-tier quota)",
+      "Encrypted multi-key AES-GCM vault (up to 20 keys) with automatic 429 rotation",
       "DeepThink reasoning traces + Google Search grounding citations",
-      "Sandboxed Live Interactive Artifacts (HTML / React / SVG / Mermaid)",
-      "Unlimited local chats, DAG branching, Gems, memories & exports",
-      "Offline PWA shell + Voice STT/TTS + PII redaction guard",
+      "Sandboxed Live Interactive Artifacts (HTML / React / SVG / Mermaid / CSV)",
+      "Unlimited local chats, DAG branching, Gems, Memory Vault, Voice STT/TTS & exports",
+      "Pre-flight PII redaction guard + strict zero-tracker local-first privacy",
+    ],
+    billingLinks: [
+      {
+        label: "Get Free Gemini API Key",
+        url: "https://aistudio.google.com/app/api-keys",
+        summary: "Free-tier key directly from Google AI Studio.",
+      },
     ],
     entitlements: {
-      managedApiCredits: false,
-      cloudSync: false,
-      distributedPriorityLimits: false,
-      sharedTeamWorkspaces: false,
-      auditLogExports: false,
+      developerFeeInr: 0,
+      directProviderBilling: false,
+      highQuotaCarbonNeon: false,
+      zeroTrainingGuarantee: false,
+      cloudSyncReady: false,
+      distributedRateLimits: false,
       maxByokKeys: 20,
-      maxRpm: 30,
     },
   },
   {
-    id: "pro",
-    name: "Pro Hosted",
-    tagline: "Zero key setup, encrypted cross-device sync, and higher burst quotas.",
-    priceInrMonthly: 499,
-    priceUsdMonthly: 9,
+    id: "google-paid-direct",
+    name: "Google Paid API (Direct)",
+    payerLabel: "Pay Google directly • ₹0 to developer",
+    priceDisplay: "Pay-as-you-go",
+    tagline:
+      "Unlocks Google's paid-only API guarantees, frontier quotas, and higher rate limits directly on your own Google account.",
     highlighted: true,
-    badge: "Optional Upgrade",
+    badge: "Pay Google Direct",
     features: [
-      "Everything in Free (BYOK), plus zero API-key setup needed",
-      "Managed Gemini 4 Hydrogen / Carbon monthly credit pool",
-      "Cross-device encrypted Cloud Sync (Supabase Postgres + RLS)",
-      "Priority distributed Redis rate limits (120 RPM burst)",
-      "Scheduled daily cloud backups & version history recovery",
+      "Everything in Nexus Free (zero extra charge from Nexus AI 3D)",
+      "High-volume Gemini 4 Carbon & Gemini 4 Neon quotas without free-tier 429 walls",
+      "Zero data-training privacy guarantee under Google Paid API terms",
+      "Heavy multimodal bursts (large PDFs, audio, multi-image Vision & long context)",
+      "High-volume Live Google Search Grounding & Deep Research workflows",
+      "Full direct billing visibility, spend caps & invoices inside your Google Cloud console",
+    ],
+    billingLinks: [
+      {
+        label: "Enable Billing on Google AI Studio",
+        url: "https://aistudio.google.com/app/billing",
+        summary: "Upgrade your own API project directly with Google.",
+      },
+      {
+        label: "View Official Gemini Pricing",
+        url: "https://ai.google.dev/gemini-api/docs/pricing",
+        summary: "Transparent token rates published by Google.",
+      },
     ],
     entitlements: {
-      managedApiCredits: true,
-      cloudSync: true,
-      distributedPriorityLimits: true,
-      sharedTeamWorkspaces: false,
-      auditLogExports: false,
-      maxByokKeys: 50,
-      maxRpm: 120,
+      developerFeeInr: 0,
+      directProviderBilling: true,
+      highQuotaCarbonNeon: true,
+      zeroTrainingGuarantee: true,
+      cloudSyncReady: false,
+      distributedRateLimits: false,
+      maxByokKeys: 20,
     },
   },
   {
-    id: "team",
-    name: "Team & Studio",
-    tagline: "Shared workspaces, governance, and audit logs for engineering teams.",
-    priceInrMonthly: 1499,
-    priceUsdMonthly: 24,
-    badge: "Institutional",
+    id: "cloud-infra-direct",
+    name: "Own Cloud & Team Infra",
+    payerLabel: "Pay vendor directly (free tiers first) • ₹0 to developer",
+    priceDisplay: "Free → Usage",
+    tagline:
+      "Self-host private team instances, encrypted cross-device DB sync, and global Redis rate limits on your own vendor accounts.",
+    badge: "Self-Owned",
     features: [
-      "Everything in Pro Hosted for every team member",
-      "Shared Gems, Prompt Libraries & Project Knowledge folders",
-      "Workspace access codes, SSO-ready auth hooks & RBAC",
-      "Compliance JSON/CSV audit log exports & SLA priority routing",
-      "Dedicated self-hosted Docker / private Vercel deployment support",
+      "Cross-device RLS-isolated PostgreSQL sync using your own Supabase project",
+      "Distributed serverless rate limits using your own Upstash Redis REST database",
+      "Private passcode-gated or custom-domain hosting on your own Vercel / Docker host",
+      "Desktop (Tauri v2) & Mobile (Capacitor) packaging scaffolds ready out-of-the-box",
+      "Zero vendor lock-in: full SQL schema, .env.example & JSON/Markdown export included",
+    ],
+    billingLinks: [
+      {
+        label: "Supabase Plans (Free + Pro)",
+        url: "https://supabase.com/pricing",
+        summary: "Optional Postgres sync & Auth backed by supabase/schema.sql.",
+      },
+      {
+        label: "Upstash Redis Pricing",
+        url: "https://upstash.com/pricing",
+        summary: "Optional distributed rate limiting (500k cmds/mo free).",
+      },
+      {
+        label: "Vercel Hosting Plans",
+        url: "https://vercel.com/pricing",
+        summary: "Optional private or team deployment hosting.",
+      },
     ],
     entitlements: {
-      managedApiCredits: true,
-      cloudSync: true,
-      distributedPriorityLimits: true,
-      sharedTeamWorkspaces: true,
-      auditLogExports: true,
-      maxByokKeys: 100,
-      maxRpm: 300,
+      developerFeeInr: 0,
+      directProviderBilling: true,
+      highQuotaCarbonNeon: true,
+      zeroTrainingGuarantee: true,
+      cloudSyncReady: true,
+      distributedRateLimits: true,
+      maxByokKeys: 20,
     },
   },
 ] as const;

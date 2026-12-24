@@ -5,7 +5,7 @@
 ## Architecture Summary
 - **Active Gemini 4 / 3.8 / 3.5-Flash-Lite Pipeline:** `src/lib/ai/model-capabilities.ts`, `model-sync.ts`, and `client.ts` discover live active models, block retired IDs, migrate to `ThinkingLevel`, omit deprecated sampling params, and rotate 2D `(Model × Key)` pools.
 - **Resilient SSE Engine:** `src/app/api/chat/route.ts` validates origin, SHA-256 constant-time passcode, distributed Redis/memory rate limit, Zod v4 schema, and magic bytes, streaming typed SSE events with transactional `event: reset` and client pre-token reconnect.
-- **Freemium & Zero-Cost Enterprise Adapters:** `Free (BYOK)` runs forever at ₹0; optional env-gated Upstash Redis, Supabase RLS Cloud Sync (`supabase/schema.sql`), and Razorpay/Stripe hosted plans (`src/config/plans.ts`, `src/lib/billing/provider.ts`).
+- **Zero-Middleman Free + Direct Paid Unlocks:** Everything Nexus can give free stays ₹0 forever; paid AI quotas (Google AI Studio Billing) and cloud infra (Supabase/Upstash/Vercel) are billed directly between user and vendor (`src/config/plans.ts`, `src/lib/billing/provider.ts`).
 - **Offline PWA & Cross-Platform:** `public/sw.js` + `/offline` fallback, `src-tauri/tauri.conf.json` (desktop), and `capacitor.config.ts` (mobile).
 
 ## Key Files

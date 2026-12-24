@@ -42,11 +42,12 @@ describe("Institutional readiness, security & freemium contracts", () => {
     expect(res.syncedCount).toBe(0);
   });
 
-  it("defaults billing cleanly to Free BYOK mode with zero fake checkout", () => {
+  it("defaults billing cleanly to direct-provider mode with zero developer fee or fake checkout", () => {
     const def = getBillingStatus();
-    expect(def.mode).toBe("byok-free");
+    expect(def.mode).toBe("direct-provider");
     expect(def.hostedPlansEnabled).toBe(false);
-    expect(def.provider).toBe("none");
+    expect(def.provider).toBe("direct-provider");
+    expect(def.developerCostInr).toBe(0);
 
     process.env.NEXUS_BILLING_PROVIDER = "razorpay";
     expect(getBillingStatus().hostedPlansEnabled).toBe(false);
@@ -57,12 +58,21 @@ describe("Institutional readiness, security & freemium contracts", () => {
     expect(getBillingStatus().hostedPlansEnabled).toBe(true);
   });
 
-  it("keeps Free (BYOK) at ₹0 / $0 with full core capabilities", () => {
-    const free = NEXUS_PLANS.find((p) => p.id === "free");
-    expect(free?.priceInrMonthly).toBe(0);
-    expect(free?.priceUsdMonthly).toBe(0);
-    expect(getPlanEntitlements("free").maxByokKeys).toBe(20);
-    expect(getPlanEntitlements("pro").cloudSync).toBe(true);
-    expect(getPlanEntitlements("team").auditLogExports).toBe(true);
+  it("keeps ₹0 developer fee across every tier with direct official provider links", () => {
+    expect(NEXUS_PLANS.map((p) => p.id)).toEqual([
+      "free-byok",
+      "google-paid-direct",
+      "cloud-infra-direct",
+    ]);
+    for (const plan of NEXUS_PLANS) {
+      expect(plan.entitlements.developerFeeInr).toBe(0);
+      expect(plan.billingLinks.length).toBeGreaterThan(0);
+      for (const link of plan.billingLinks) {
+        expect(link.url.startsWith("https://")).toBe(true);
+      }
+    }
+    expect(getPlanEntitlements("free-byok").maxByokKeys).toBe(20);
+    expect(getPlanEntitlements("google-paid-direct").zeroTrainingGuarantee).toBe(true);
+    expect(getPlanEntitlements("cloud-infra-direct").cloudSyncReady).toBe(true);
   });
 });
