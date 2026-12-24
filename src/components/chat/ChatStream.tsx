@@ -57,8 +57,8 @@ export function ChatStream({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const innerRef = useRef<HTMLDivElement | null>(null);
   const shouldStickRef = useRef(true);
-  const lastScrollTopRef = useRef(0);
-  const programmaticScrollRef = useRef(false);
+  const touchStartYRef = useRef<number | null>(null);
+  const draggingScrollbarRef = useRef(false);
   const rafScrollRef = useRef<number | null>(null);
   const prevMsgCountRef = useRef(0);
   const prevStreamMsgIdRef = useRef<string | undefined>(undefined);
@@ -75,16 +75,12 @@ export function ChatStream({
   const pinScrollToBottom = useCallback((smooth = false) => {
     const el = scrollRef.current;
     if (!el) return;
-    programmaticScrollRef.current = true;
+    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
     if (smooth) {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+      el.scrollTo({ top: maxTop, behavior: "smooth" });
     } else {
-      el.scrollTop = el.scrollHeight;
+      el.scrollTop = maxTop;
     }
-    lastScrollTopRef.current = el.scrollTop;
-    requestAnimationFrame(() => {
-      programmaticScrollRef.current = false;
-    });
   }, []);
 
   const scheduleStickToBottom = useCallback(() => {
@@ -98,28 +94,31 @@ export function ChatStream({
     });
   }, [autoScroll, pinScrollToBottom]);
 
+  const unpinFromBottom = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el || el.scrollHeight - el.clientHeight <= 60) return;
+    shouldStickRef.current = false;
+    setIsPinnedBottom(false);
+  }, []);
+
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    const prevTop = lastScrollTopRef.current;
-    lastScrollTopRef.current = el.scrollTop;
 
-    // Ignore scroll updates triggered by our own auto-scroll or pure content height growth
-    if (programmaticScrollRef.current) {
-      if (distance < 90 && !isPinnedBottom) setIsPinnedBottom(true);
+    // Only scrollbar drags can unpin during scroll events; content growth,
+    // pb-36 bottom padding, and virtualizer height clamping NEVER unpin auto-scroll!
+    if (draggingScrollbarRef.current && distance > 90) {
+      shouldStickRef.current = false;
+      setIsPinnedBottom(false);
       return;
     }
 
-    const userScrolledUp = el.scrollTop < prevTop - 4;
-    if (userScrolledUp && distance > 80) {
-      shouldStickRef.current = false;
-      setIsPinnedBottom(false);
-    } else if (distance < 90) {
+    if (distance <= 60) {
       shouldStickRef.current = true;
       setIsPinnedBottom(true);
     }
-  }, [isPinnedBottom]);
+  }, []);
 
   const scrollToBottom = useCallback(() => {
     shouldStickRef.current = true;
@@ -127,9 +126,16 @@ export function ChatStream({
     pinScrollToBottom(!streamStatus);
   }, [pinScrollToBottom, streamStatus]);
 
-  // Cancel pending RAF on unmount
+  // Global pointerup clears scrollbar drag state cleanly + cancel pending RAF on unmount
   useEffect(() => {
+    const onPointerUp = () => {
+      draggingScrollbarRef.current = false;
+    };
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
     return () => {
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
       if (rafScrollRef.current !== null) {
         cancelAnimationFrame(rafScrollRef.current);
       }
@@ -140,7 +146,6 @@ export function ChatStream({
   useEffect(() => {
     shouldStickRef.current = true;
     setIsPinnedBottom(true);
-    lastScrollTopRef.current = 0;
     scheduleStickToBottom();
   }, [activeChatId, scheduleStickToBottom]);
 
@@ -178,17 +183,25 @@ export function ChatStream({
     totalVirtualSize,
   ]);
 
-  // ResizeObserver guarantees auto-scroll follows AFTER virtualizer/Shiki/Markdown/DeepThink expand
+  // ResizeObserver deferred via setTimeout(0) avoids "ResizeObserver loop" warnings
+  // while keeping scroll locked AFTER virtualizer/Shiki/Markdown/DeepThink expand.
   useEffect(() => {
     const innerEl = innerRef.current;
     if (!innerEl || typeof ResizeObserver === "undefined") return;
+    let pendingTimer: number | null = null;
     const observer = new ResizeObserver(() => {
-      if (autoScroll && shouldStickRef.current) {
+      if (!autoScroll || !shouldStickRef.current) return;
+      if (pendingTimer !== null) return;
+      pendingTimer = window.setTimeout(() => {
+        pendingTimer = null;
         scheduleStickToBottom();
-      }
+      }, 0);
     });
     observer.observe(innerEl);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (pendingTimer !== null) window.clearTimeout(pendingTimer);
+    };
   }, [autoScroll, scheduleStickToBottom, activePath.length]);
 
   // Capture text selection for "Quote follow-up"
@@ -234,16 +247,45 @@ export function ChatStream({
         ref={scrollRef}
         onScroll={handleScroll}
         onWheel={(ev) => {
-          // Immediately yield to user scrolling upward with mouse wheel/trackpad
-          const el = scrollRef.current;
-          if (ev.deltaY < -4 && el && el.scrollHeight - el.clientHeight > 60) {
-            shouldStickRef.current = false;
-            if (isPinnedBottom) setIsPinnedBottom(false);
+          // Immediately yield to genuine upward mouse wheel/trackpad scroll
+          if (ev.deltaY < -4) unpinFromBottom();
+        }}
+        onTouchStart={(ev) => {
+          touchStartYRef.current = ev.touches[0]?.clientY ?? null;
+        }}
+        onTouchMove={(ev) => {
+          const startY = touchStartYRef.current;
+          const currentY = ev.touches[0]?.clientY;
+          if (startY !== null && currentY !== undefined && currentY - startY > 12) {
+            unpinFromBottom();
           }
         }}
+        onTouchEnd={() => {
+          touchStartYRef.current = null;
+        }}
+        onPointerDown={(ev) => {
+          const el = scrollRef.current;
+          if (!el) return;
+          if (ev.clientX >= el.getBoundingClientRect().right - 18) {
+            draggingScrollbarRef.current = true;
+          }
+        }}
+        onKeyDown={(ev) => {
+          const tag = (ev.target as HTMLElement | null)?.tagName;
+          if (tag === "TEXTAREA" || tag === "INPUT") return;
+          if (
+            ev.key === "ArrowUp" ||
+            ev.key === "PageUp" ||
+            ev.key === "Home" ||
+            (ev.key === " " && ev.shiftKey)
+          ) {
+            unpinFromBottom();
+          }
+        }}
+        tabIndex={0}
         role="log"
         aria-label="Conversation messages"
-        className="flex-1 overflow-y-auto px-3 pt-3 pb-36 md:px-6"
+        className="flex-1 overflow-y-auto px-3 pt-3 pb-36 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[var(--accent-border)] md:px-6"
       >
         <div
           ref={innerRef}
