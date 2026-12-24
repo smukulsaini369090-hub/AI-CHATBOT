@@ -17,6 +17,7 @@ export function PlansModal() {
   const billingNote = useSettingsStore((s) => s.billingNote);
   const powerCheckoutUrl = useSettingsStore((s) => s.powerCheckoutUrl);
   const commercialCheckoutUrl = useSettingsStore((s) => s.commercialCheckoutUrl);
+  const supportEmail = useSettingsStore((s) => s.supportEmail);
   const licenseVerifierReady = useSettingsStore((s) => s.licenseVerifierReady);
   const studioLicense = useSettingsStore((s) => s.studioLicense);
   const verifyingLicense = useSettingsStore((s) => s.verifyingLicense);
@@ -242,7 +243,7 @@ export function PlansModal() {
           <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold text-[var(--text-primary)]">
-                Activate Studio License Key (`NXPRO....`)
+                Activate Studio License Key (NXPRO....)
               </div>
               {studioLicense ? (
                 <div className="flex items-center gap-2">
@@ -268,22 +269,36 @@ export function PlansModal() {
             </div>
 
             {!studioLicense && (
-              <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
-                <input
-                  value={licenseInput}
-                  onChange={(e) => setLicenseInput(e.target.value)}
-                  placeholder="Paste your signed NXPRO.<payload>.<signature> key..."
-                  className="h-9 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono text-[11px] outline-none focus:border-[var(--accent-border)]"
-                />
-                <button
-                  type="button"
-                  disabled={verifyingLicense || !licenseInput.trim()}
-                  onClick={() => void handleActivate()}
-                  className="shrink-0 rounded-lg bg-[var(--accent-base)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
-                >
-                  {verifyingLicense ? "Verifying..." : "Activate License"}
-                </button>
-              </div>
+              <>
+                <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    value={licenseInput}
+                    onChange={(e) => setLicenseInput(e.target.value)}
+                    placeholder="Paste your signed NXPRO.<payload>.<signature> key..."
+                    className="h-9 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)] px-3 font-mono text-[11px] outline-none focus:border-[var(--accent-border)]"
+                  />
+                  <button
+                    type="button"
+                    disabled={verifyingLicense || !licenseInput.trim()}
+                    onClick={() => void handleActivate()}
+                    className="shrink-0 rounded-lg bg-[var(--accent-base)] px-4 py-2 text-xs font-semibold text-[var(--accent-fg)] transition hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                  >
+                    {verifyingLicense ? "Verifying..." : "Activate License"}
+                  </button>
+                </div>
+                {supportEmail && (
+                  <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+                    Already paid? Email your receipt to{" "}
+                    <a
+                      href={`mailto:${supportEmail}?subject=${encodeURIComponent("Nexus AI 3D Studio License Request")}`}
+                      className="font-medium text-[var(--accent-base)] underline"
+                    >
+                      {supportEmail}
+                    </a>{" "}
+                    to receive your signed NXPRO key.
+                  </p>
+                )}
+              </>
             )}
           </div>
 

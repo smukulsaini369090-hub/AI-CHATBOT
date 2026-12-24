@@ -10,7 +10,14 @@ export interface BillingStatus {
   licenseVerifierReady: boolean;
   powerCheckoutUrl: string | null;
   commercialCheckoutUrl: string | null;
+  supportEmail: string | null;
   checkoutNote: string;
+}
+
+function safeEmail(raw: string | undefined): string | null {
+  const val = raw?.trim();
+  if (!val || val.length > 160) return null;
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(val) ? val : null;
 }
 
 function safeHttpsUrl(raw: string | undefined): string | null {
@@ -38,6 +45,9 @@ export function getBillingStatus(): BillingStatus {
   const commercialCheckoutUrl = safeHttpsUrl(
     process.env.NEXT_PUBLIC_RAZORPAY_LINK_COMMERCIAL ?? process.env.NEXUS_RAZORPAY_LINK_COMMERCIAL,
   );
+  const supportEmail = safeEmail(
+    process.env.NEXT_PUBLIC_SUPPORT_EMAIL ?? process.env.NEXUS_SUPPORT_EMAIL,
+  );
   const licenseVerifierReady = isLicenseVerifierConfigured();
   const hasLinks = Boolean(powerCheckoutUrl || commercialCheckoutUrl);
 
@@ -49,6 +59,7 @@ export function getBillingStatus(): BillingStatus {
     licenseVerifierReady,
     powerCheckoutUrl,
     commercialCheckoutUrl,
+    supportEmail,
     checkoutNote: hasLinks
       ? "One-time Studio packs are processed via Razorpay (UPI / Cards). ~98% goes directly to the developer with zero recurring subscription."
       : "Core Nexus AI 3D is free forever. To activate ₹99 / ₹499 checkout links, set NEXT_PUBLIC_RAZORPAY_LINK_POWER, NEXT_PUBLIC_RAZORPAY_LINK_COMMERCIAL, and NEXUS_LICENSE_PUBLIC_KEY in Vercel env.",

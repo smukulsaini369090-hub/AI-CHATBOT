@@ -181,6 +181,7 @@ interface SettingsState {
   licenseVerifierReady: boolean;
   powerCheckoutUrl: string | null;
   commercialCheckoutUrl: string | null;
+  supportEmail: string | null;
   studioLicense: StudioLicenseState | null;
   verifyingLicense: boolean;
 
@@ -255,6 +256,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   licenseVerifierReady: false,
   powerCheckoutUrl: null,
   commercialCheckoutUrl: null,
+  supportEmail: null,
   studioLicense: null,
   verifyingLicense: false,
 
@@ -553,6 +555,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         licenseVerifierReady?: boolean;
         powerCheckoutUrl?: string | null;
         commercialCheckoutUrl?: string | null;
+        supportEmail?: string | null;
       };
       set({
         serverKeyConfigured: Boolean(data.serverKeyConfigured),
@@ -565,6 +568,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         licenseVerifierReady: Boolean(data.licenseVerifierReady),
         powerCheckoutUrl: data.powerCheckoutUrl ?? null,
         commercialCheckoutUrl: data.commercialCheckoutUrl ?? null,
+        supportEmail: data.supportEmail ?? null,
       });
     } catch {
       // Offline or unreachable

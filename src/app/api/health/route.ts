@@ -50,6 +50,7 @@ export async function GET(): Promise<Response> {
       licenseVerifierReady: billing.licenseVerifierReady,
       powerCheckoutUrl: billing.powerCheckoutUrl,
       commercialCheckoutUrl: billing.commercialCheckoutUrl,
+      supportEmail: billing.supportEmail,
     },
     {
       status: 200,

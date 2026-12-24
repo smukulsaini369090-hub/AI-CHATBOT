@@ -25,6 +25,8 @@ describe("Institutional readiness, security & hybrid monetization contracts", ()
     delete process.env.NEXT_PUBLIC_RAZORPAY_LINK_COMMERCIAL;
     delete process.env.NEXUS_RAZORPAY_LINK_POWER;
     delete process.env.NEXUS_RAZORPAY_LINK_COMMERCIAL;
+    delete process.env.NEXT_PUBLIC_SUPPORT_EMAIL;
+    delete process.env.NEXUS_SUPPORT_EMAIL;
   });
 
   it("compares passcodes in constant time regardless of length", () => {
@@ -59,11 +61,16 @@ describe("Institutional readiness, security & hybrid monetization contracts", ()
 
     process.env.NEXT_PUBLIC_RAZORPAY_LINK_POWER = "https://rzp.io/l/sample-power";
     process.env.NEXT_PUBLIC_RAZORPAY_LINK_COMMERCIAL = "https://rzp.io/l/sample-agency";
+    process.env.NEXT_PUBLIC_SUPPORT_EMAIL = "owner@example.com";
     const live = getBillingStatus();
     expect(live.provider).toBe("razorpay-links");
     expect(live.hostedPlansEnabled).toBe(true);
     expect(live.powerCheckoutUrl).toBe("https://rzp.io/l/sample-power");
     expect(live.commercialCheckoutUrl).toBe("https://rzp.io/l/sample-agency");
+    expect(live.supportEmail).toBe("owner@example.com");
+
+    process.env.NEXT_PUBLIC_SUPPORT_EMAIL = "bad<email>@x.com";
+    expect(getBillingStatus().supportEmail).toBeNull();
   });
 
   it("keeps Free Forever at ₹0 alongside minimal one-time Studio packs", () => {
