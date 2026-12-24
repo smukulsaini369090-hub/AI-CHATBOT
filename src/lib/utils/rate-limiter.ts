@@ -95,6 +95,72 @@ export function checkRateLimit(clientKey: string): RateLimitResult {
   };
 }
 
+export type RateLimitBackend = "redis" | "memory";
+
+export function isDistributedRateLimitConfigured(): boolean {
+  return Boolean(
+    process.env.UPSTASH_REDIS_REST_URL?.trim() &&
+      process.env.UPSTASH_REDIS_REST_TOKEN?.trim(),
+  );
+}
+
+export function getRateLimitBackend(): RateLimitBackend {
+  return isDistributedRateLimitConfigured() ? "redis" : "memory";
+}
+
+/**
+ * Zero-dependency Upstash Redis REST sliding-window counter (free tier: 500k cmds/mo).
+ * Falls back safely to the local in-memory limiter if unconfigured, slow (>2s), or unreachable.
+ */
+export async function checkDistributedRateLimit(clientKey: string): Promise<RateLimitResult> {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) {
+    return checkRateLimit(clientKey);
+  }
+
+  const rpm = getEnvNumber("RATE_LIMIT_RPM", LIMITS.DEFAULT_RATE_LIMIT_RPM, 1, 600);
+  const windowSec = 60;
+  const bucketKey = `nexus:rl:${Math.floor(Date.now() / (windowSec * 1000))}:${clientKey.slice(0, 64)}`;
+
+  try {
+    const endpoint = `${url.replace(/\/+$/, "")}/pipeline`;
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["INCR", bucketKey],
+        ["EXPIRE", bucketKey, String(windowSec + 5)],
+      ]),
+      signal: AbortSignal.timeout(2_000),
+      cache: "no-store",
+    });
+
+    if (!res.ok) {
+      return checkRateLimit(clientKey);
+    }
+    const payload = (await res.json()) as { result?: number }[];
+    const count = Number(payload?.[0]?.result ?? 0);
+    if (!Number.isFinite(count) || count <= 0) {
+      return checkRateLimit(clientKey);
+    }
+
+    const resetMs = Math.max(1000, windowSec * 1000 - (Date.now() % (windowSec * 1000)));
+    return {
+      allowed: count <= rpm,
+      remaining: Math.max(0, rpm - count),
+      resetMs,
+      limit: rpm,
+    };
+  } catch {
+    // Graceful degradation keeps chat live during Redis outages
+    return checkRateLimit(clientKey);
+  }
+}
+
 /* ────────────────── SECRET-REDACTING STRUCTURED LOGGER ────────────────── */
 const SECRET_PATTERNS: RegExp[] = [
   /AIza[0-9A-Za-z_-]{20,}/g,

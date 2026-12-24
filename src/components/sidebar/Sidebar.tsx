@@ -501,21 +501,31 @@ export function Sidebar() {
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => openModal("settings", "general")}
-          className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
-        >
-          <span className="inline-flex items-center gap-2">
-            <Settings className="h-3.5 w-3.5" strokeWidth={1.75} />
-            Settings & Vault
-          </span>
-          {!hasApiKey && (
-            <span className="rounded-full bg-[var(--status-amber-soft)] px-1.5 py-0.5 text-[10px] text-[var(--status-amber)]">
-              Add Key
+        <div className="mt-1 flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => openModal("settings", "general")}
+            className="flex flex-1 items-center justify-between rounded-lg px-2.5 py-2 text-xs font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Settings className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Settings & Vault
             </span>
-          )}
-        </button>
+            {!hasApiKey && (
+              <span className="rounded-full bg-[var(--status-amber-soft)] px-1.5 py-0.5 text-[10px] text-[var(--status-amber)]">
+                Add Key
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => openModal("plans")}
+            className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/70 px-2 py-2 text-[10px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--accent-border)] hover:text-[var(--accent-base)]"
+            title="Free Forever & Optional Hosted Plans"
+          >
+            Plans
+          </button>
+        </div>
 
         <div className="pt-1.5 text-center text-[10px] text-[var(--text-muted)]">
           Engineered by {APP_CREATOR}

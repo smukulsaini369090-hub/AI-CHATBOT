@@ -19,6 +19,9 @@ import {
   stripOptionalConfig,
 } from "@/lib/ai/model-capabilities";
 import { fetchLiveGeminiModels, normalizeAndRankModels } from "@/lib/ai/model-sync";
+import { getBillingStatus } from "@/lib/billing/provider";
+import { getCloudSyncConfig } from "@/lib/db/cloud-adapter";
+import { getRateLimitBackend } from "@/lib/utils/rate-limiter";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
 import type { KeyHealthStatus, ModelDefinition } from "@/types";
 
@@ -26,6 +29,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(): Promise<Response> {
+  const billing = getBillingStatus();
+  const cloudSync = getCloudSyncConfig();
   return Response.json(
     {
       status: "ok",
@@ -37,6 +42,11 @@ export async function GET(): Promise<Response> {
       serverKeyCount: getServerKeyCount(),
       accessCodeRequired: isAccessCodeConfigured(),
       builtInModelCount: BUILT_IN_MODELS.length,
+      rateLimitBackend: getRateLimitBackend(),
+      cloudSyncEnabled: cloudSync.enabled,
+      billingMode: billing.mode,
+      billingProvider: billing.provider,
+      billingNote: billing.checkoutNote,
     },
     {
       status: 200,

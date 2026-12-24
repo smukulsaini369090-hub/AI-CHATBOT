@@ -109,18 +109,6 @@ export function isAllowedOrigin(request: Request): boolean {
 }
 
 /**
- * Constant-time string comparison to avoid timing leaks on access passcodes.
- */
-export function timingSafeEqualStrings(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return mismatch === 0;
-}
-
-/**
  * Escape HTML special characters for safe static text embedding.
  */
 export function escapeHtml(raw: string): string {

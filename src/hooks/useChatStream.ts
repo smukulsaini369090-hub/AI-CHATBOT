@@ -244,169 +244,210 @@ export function useChatStream() {
       };
 
       try {
-        const res = await fetch("/api/chat", {
-          method: "POST",
-          headers: buildHeaders(),
-          signal: abortController.signal,
-          body: JSON.stringify({
-            modelId,
-            autoRouter: settings.autoRouterEnabled && !overrides.modelId,
-            autoFailover: settings.autoFailover,
-            keyRotation: settings.keyRotationEnabled,
-            fallbackModelIds: settings.syncedModels.slice(0, 6).map((m) => m.id),
-            messages: payloadMessages,
-            systemInstruction: sysInstruction,
-            temperature: overrides.temperature ?? settings.defaultTemperature,
-            topP: overrides.topP ?? settings.defaultTopP,
-            topK: overrides.topK ?? settings.defaultTopK,
-            maxOutputTokens: overrides.maxOutputTokens ?? settings.defaultMaxOutputTokens,
-            thinkingEffort,
-            searchEnabled,
-            deepResearch,
-            jsonMode,
-          }),
+        const requestBody = JSON.stringify({
+          modelId,
+          autoRouter: settings.autoRouterEnabled && !overrides.modelId,
+          autoFailover: settings.autoFailover,
+          keyRotation: settings.keyRotationEnabled,
+          fallbackModelIds: settings.syncedModels.slice(0, 6).map((m) => m.id),
+          messages: payloadMessages,
+          systemInstruction: sysInstruction,
+          temperature: overrides.temperature ?? settings.defaultTemperature,
+          topP: overrides.topP ?? settings.defaultTopP,
+          topK: overrides.topK ?? settings.defaultTopK,
+          maxOutputTokens: overrides.maxOutputTokens ?? settings.defaultMaxOutputTokens,
+          thinkingEffort,
+          searchEnabled,
+          deepResearch,
+          jsonMode,
         });
 
-        if (!res.ok || !res.body) {
-          let errMsg = `Request failed (${res.status}).`;
-          let errCode = "REQUEST_ERROR";
-          try {
-            const errJson = (await res.json()) as { error?: { code?: string; message?: string } };
-            if (errJson.error?.message) errMsg = errJson.error.message;
-            if (errJson.error?.code) errCode = errJson.error.code;
-          } catch {
-            // Keep default message
-          }
+        let receivedAnyEvent = false;
+        let streamAttemptError: unknown = null;
 
-          if (errCode === "API_KEY_MISSING" || errCode === "INVALID_API_KEY") {
-            useUiStore.getState().openModal("settings", "api-key");
+        // One bounded automatic reconnect when transient network drops (e.g. ERR_CONNECTION_RESET)
+        // happen BEFORE any token/thought output has arrived and user has not clicked Stop.
+        for (let netAttempt = 0; netAttempt < 2; netAttempt += 1) {
+          if (abortController.signal.aborted) break;
+          try {
+            const res = await fetch("/api/chat", {
+              method: "POST",
+              headers: buildHeaders(),
+              signal: abortController.signal,
+              body: requestBody,
+            });
+
+            if (!res.ok || !res.body) {
+              let errMsg = `Request failed (${res.status}).`;
+              let errCode = "REQUEST_ERROR";
+              try {
+                const errJson = (await res.json()) as { error?: { code?: string; message?: string } };
+                if (errJson.error?.message) errMsg = errJson.error.message;
+                if (errJson.error?.code) errCode = errJson.error.code;
+              } catch {
+                // Keep default message
+              }
+
+              if (errCode === "API_KEY_MISSING" || errCode === "INVALID_API_KEY") {
+                useUiStore.getState().openModal("settings", "api-key");
+              }
+              throw new Error(errMsg);
+            }
+
+            await readSseStream(
+              res.body,
+              (ev) => {
+                if (ev.type === "token" || ev.type === "thought") {
+                  receivedAnyEvent = true;
+                }
+                switch (ev.type) {
+                  case "meta":
+                    activeModel = ev.model;
+                    if (
+                      ev.resolvedFromAutoRouter &&
+                      useSettingsStore.getState().settings.autoSyncBestModel &&
+                      useChatStore.getState().composerModelId !== ev.model
+                    ) {
+                      useChatStore.getState().setComposerModel(ev.model);
+                    }
+                    useChatStore.getState().setStreamStatus(chatId, {
+                      phase: searchEnabled ? "searching" : thinkingEffort !== "off" ? "thinking" : "streaming",
+                      label: ev.resolvedFromAutoRouter ? `Routed to ${ev.model}` : `Connected · ${ev.model}`,
+                      activeModel: ev.model,
+                      messageId: assistantId,
+                      startedAt: now,
+                      ...(thinkingStartedAt ? { thinkingStartedAt } : {}),
+                      failoverHistory: [...failoverHistory],
+                    });
+                    break;
+
+                  case "status":
+                    useChatStore.getState().setStreamStatus(chatId, {
+                      phase: ev.phase,
+                      label: ev.label,
+                      activeModel,
+                      messageId: assistantId,
+                      startedAt: now,
+                      ...(thinkingStartedAt ? { thinkingStartedAt } : {}),
+                      ...(grounding?.queries ? { queries: grounding.queries } : {}),
+                      failoverHistory: [...failoverHistory],
+                    });
+                    break;
+
+                  case "thought":
+                    if (thinkingStartedAt === undefined) thinkingStartedAt = now;
+                    accThought += ev.text;
+                    reasoningDurationMs = Math.max(100, Date.now() - thinkingStartedAt);
+                    useChatStore.getState().setStreamStatus(chatId, {
+                      phase: "thinking",
+                      label: "Thinking...",
+                      activeModel,
+                      messageId: assistantId,
+                      startedAt: now,
+                      thinkingStartedAt,
+                      failoverHistory: [...failoverHistory],
+                    });
+                    scheduleFlush();
+                    break;
+
+                  case "token":
+                    if (thinkingStartedAt !== undefined && reasoningDurationMs === undefined) {
+                      reasoningDurationMs = Math.max(100, Date.now() - thinkingStartedAt);
+                    }
+                    accContent += ev.text;
+                    useChatStore.getState().setStreamStatus(chatId, {
+                      phase: "streaming",
+                      label: "Streaming...",
+                      activeModel,
+                      messageId: assistantId,
+                      startedAt: now,
+                      ...(thinkingStartedAt ? { thinkingStartedAt } : {}),
+                      ...(grounding?.queries ? { queries: grounding.queries } : {}),
+                      failoverHistory: [...failoverHistory],
+                    });
+                    scheduleFlush();
+                    break;
+
+                  case "grounding":
+                    grounding = ev.metadata;
+                    scheduleFlush();
+                    break;
+
+                  case "reset":
+                    // Transactional reset: discard partial output from failed model before retry
+                    accContent = continuePrefix;
+                    accThought = "";
+                    thinkingStartedAt = undefined;
+                    reasoningDurationMs = undefined;
+                    grounding = undefined;
+                    scheduleFlush();
+                    break;
+
+                  case "key_status":
+                    useSettingsStore.getState().updateKeyHealthByMasked(ev.masked, {
+                      status: ev.status,
+                      ...(ev.reason ? { error: ev.reason } : {}),
+                    });
+                    break;
+
+                  case "failover":
+                    failoverHistory.push(ev.attempt);
+                    activeModel = ev.nextModel;
+                    useChatStore.getState().setStreamStatus(chatId, {
+                      phase: "failover",
+                      label: ev.nextKeyLabel
+                        ? `Rotating → ${ev.nextKeyLabel} · ${ev.nextModel}`
+                        : `Routing via backup engine (${ev.nextModel})...`,
+                      activeModel: ev.nextModel,
+                      messageId: assistantId,
+                      startedAt: now,
+                      failoverHistory: [...failoverHistory],
+                    });
+                    break;
+
+                  case "usage":
+                    usage = ev.usage;
+                    if (ev.finishReason) finishReason = ev.finishReason;
+                    break;
+
+                  case "error":
+                    throw new Error(ev.message);
+
+                  case "done":
+                    if (ev.finishReason) finishReason = ev.finishReason;
+                    break;
+                }
+              },
+              abortController.signal,
+            );
+
+            streamAttemptError = null;
+            break;
+          } catch (attemptErr) {
+            streamAttemptError = attemptErr;
+            const msg = attemptErr instanceof Error ? attemptErr.message : String(attemptErr ?? "");
+            const isTransientNetDrop =
+              !abortController.signal.aborted &&
+              !receivedAnyEvent &&
+              /(network|fetch failed|connection reset|econnreset|terminated|socket)/i.test(msg);
+
+            if (netAttempt === 0 && isTransientNetDrop) {
+              useChatStore.getState().setStreamStatus(chatId, {
+                phase: "failover",
+                label: "Connection dropped — reconnecting once...",
+                activeModel,
+                messageId: assistantId,
+                startedAt: now,
+                failoverHistory: [...failoverHistory],
+              });
+              await new Promise((resolve) => setTimeout(resolve, 450));
+              continue;
+            }
+            break;
           }
-          throw new Error(errMsg);
         }
 
-        await readSseStream(
-          res.body,
-          (ev) => {
-            switch (ev.type) {
-              case "meta":
-                activeModel = ev.model;
-                if (
-                  ev.resolvedFromAutoRouter &&
-                  useSettingsStore.getState().settings.autoSyncBestModel &&
-                  useChatStore.getState().composerModelId !== ev.model
-                ) {
-                  useChatStore.getState().setComposerModel(ev.model);
-                }
-                useChatStore.getState().setStreamStatus(chatId, {
-                  phase: searchEnabled ? "searching" : thinkingEffort !== "off" ? "thinking" : "streaming",
-                  label: ev.resolvedFromAutoRouter ? `Routed to ${ev.model}` : `Connected · ${ev.model}`,
-                  activeModel: ev.model,
-                  messageId: assistantId,
-                  startedAt: now,
-                  ...(thinkingStartedAt ? { thinkingStartedAt } : {}),
-                  failoverHistory: [...failoverHistory],
-                });
-                break;
-
-              case "status":
-                useChatStore.getState().setStreamStatus(chatId, {
-                  phase: ev.phase,
-                  label: ev.label,
-                  activeModel,
-                  messageId: assistantId,
-                  startedAt: now,
-                  ...(thinkingStartedAt ? { thinkingStartedAt } : {}),
-                  ...(grounding?.queries ? { queries: grounding.queries } : {}),
-                  failoverHistory: [...failoverHistory],
-                });
-                break;
-
-              case "thought":
-                if (thinkingStartedAt === undefined) thinkingStartedAt = now;
-                accThought += ev.text;
-                reasoningDurationMs = Math.max(100, Date.now() - thinkingStartedAt);
-                useChatStore.getState().setStreamStatus(chatId, {
-                  phase: "thinking",
-                  label: "Thinking...",
-                  activeModel,
-                  messageId: assistantId,
-                  startedAt: now,
-                  thinkingStartedAt,
-                  failoverHistory: [...failoverHistory],
-                });
-                scheduleFlush();
-                break;
-
-              case "token":
-                if (thinkingStartedAt !== undefined && reasoningDurationMs === undefined) {
-                  reasoningDurationMs = Math.max(100, Date.now() - thinkingStartedAt);
-                }
-                accContent += ev.text;
-                useChatStore.getState().setStreamStatus(chatId, {
-                  phase: "streaming",
-                  label: "Streaming...",
-                  activeModel,
-                  messageId: assistantId,
-                  startedAt: now,
-                  ...(thinkingStartedAt ? { thinkingStartedAt } : {}),
-                  ...(grounding?.queries ? { queries: grounding.queries } : {}),
-                  failoverHistory: [...failoverHistory],
-                });
-                scheduleFlush();
-                break;
-
-              case "grounding":
-                grounding = ev.metadata;
-                scheduleFlush();
-                break;
-
-              case "reset":
-                // Transactional reset: discard partial output from failed model before retry
-                accContent = continuePrefix;
-                accThought = "";
-                thinkingStartedAt = undefined;
-                reasoningDurationMs = undefined;
-                grounding = undefined;
-                scheduleFlush();
-                break;
-
-              case "key_status":
-                useSettingsStore.getState().updateKeyHealthByMasked(ev.masked, {
-                  status: ev.status,
-                  ...(ev.reason ? { error: ev.reason } : {}),
-                });
-                break;
-
-              case "failover":
-                failoverHistory.push(ev.attempt);
-                activeModel = ev.nextModel;
-                useChatStore.getState().setStreamStatus(chatId, {
-                  phase: "failover",
-                  label: ev.nextKeyLabel
-                    ? `Rotating → ${ev.nextKeyLabel} · ${ev.nextModel}`
-                    : `Routing via backup engine (${ev.nextModel})...`,
-                  activeModel: ev.nextModel,
-                  messageId: assistantId,
-                  startedAt: now,
-                  failoverHistory: [...failoverHistory],
-                });
-                break;
-
-              case "usage":
-                usage = ev.usage;
-                if (ev.finishReason) finishReason = ev.finishReason;
-                break;
-
-              case "error":
-                throw new Error(ev.message);
-
-              case "done":
-                if (ev.finishReason) finishReason = ev.finishReason;
-                break;
-            }
-          },
-          abortController.signal,
-        );
+        if (streamAttemptError) throw streamAttemptError;
 
         const wasAborted = abortController.signal.aborted;
         const detected = detectArtifactsInMarkdown(accContent);

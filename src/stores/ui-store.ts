@@ -15,6 +15,7 @@ export type ModalId =
   | "diagnostics"
   | "live-voice"
   | "privacy"
+  | "plans"
   | "lightbox"
   | null;
 

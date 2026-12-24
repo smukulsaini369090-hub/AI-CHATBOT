@@ -1,4 +1,4 @@
-# Nexus AI 3D v2.0 — Full Architecture Reference
+# Nexus AI 3D v2.1 — Full Architecture Reference
 
 > Engineered by Mukul Saini • Powered by the official Google Gemini API (`@google/genai`).
 
@@ -8,33 +8,27 @@ Whenever asked about its creator, builder, architect, or designer, Nexus AI 3D s
 
 ## Module Map
 1. **Configuration (`src/config/`):**
-   - `constants.ts`: Brand constants, `CORE_IDENTITY_RULE`, limits, MIME allowlists, 4 language rules (`auto`, `english`, `hinglish`, `hindi`), 5 thinking budgets.
-   - `models.ts`: Gemini 2.5/3 model registry, failover order, `selectAutoRoutedModel`.
-   - `personas.ts`: 8 built-in Gems preserving creator attribution.
-   - `starters.ts`: 6 Bento starters and 6 prompt templates.
-   - `shortcuts.ts`: 12 keyboard shortcuts and 12 `/` slash commands.
+   - `constants.ts`: Brand constants, `CORE_IDENTITY_RULE`, limits, MIME allowlists, 4 language rules (`auto`, `english`, `hinglish`, `hindi`), thinking depth labels.
+   - `models.ts`: Active late-2026 Gemini registry (`gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-4-neon`, `gemini-4-carbon`, `gemini-flash-latest`), failover order, `selectAutoRoutedModel`.
+   - `plans.ts`: Dual-mode Freemium catalog (`Free (BYOK)` at `₹0` forever, `Pro Hosted`, `Team & Studio`) and `getPlanEntitlements()`.
+   - `personas.ts`, `starters.ts`, `shortcuts.ts`.
 2. **Backend AI Engine (`src/lib/ai/` + `src/app/api/`):**
-   - `client.ts`: `@google/genai` client factory, key resolution (`x-gemini-api-key` > `GEMINI_API_KEY`), constant-time access code verifier.
-   - `sse.ts`: Typed SSE event serializer and UTF-8 multibyte safe `TextDecoder({ stream: true })` reader.
-   - `thinking.ts`: Native `part.thought === true` separator and chunk-boundary-safe `ThinkTagStreamSplitter`.
-   - `grounding.ts`: Google Search `groundingMetadata` deduplication, snippet attachment, and URL sanitization.
-   - `failover.ts`: Error classifier (401/403/400 non-retryable; 429/503/500/404 retryable), 60s circuit-breaker cooldowns, capability-matched queue, jittered backoff.
-   - `prompt-compiler.ts`: System prompt assembly + strict `user -> model -> user` alternation serializer.
-   - `/api/chat`: Node runtime SSE route emitting `event: reset` before retrying backup models so partial text never mixes.
-   - `/api/enhance-prompt`: Non-streaming prompt sharpener.
-   - `/api/health`: `GET` status (boolean flags only) and `POST` live latency ping.
-3. **Storage, Crypto & Utilities (`src/lib/`):**
-   - `crypto/byok-vault.ts`: Non-extractable AES-GCM 256-bit CryptoKey in IndexedDB encrypting BYOK keys in browser storage.
-   - `db/dag.ts`: Pure tree traversal (`getActivePath`, `getSiblingInfo`, `collectSubtreeIds`, `selfHealTree`, `getThreadOutline`).
-   - `db/schema.ts` & `db/repository.ts`: Dexie.js IndexedDB repository with atomic cascade deletes, SHA-256 blob dedup, and automatic in-memory fallback.
-   - `db/sync.ts`: `BroadcastChannel` multi-tab sync.
-   - `db/import-export.ts`: `.md`, standalone `.html`, `.json`, `.nexus.json` (no API keys), `.zip` artifacts, ChatGPT `conversations.json` DAG importer.
-   - `utils/validators.ts`: Zod schemas, URL allowlist, filename sanitizer, CSV formula-injection neutralization, magic-byte checks.
-   - `utils/pii.ts`: Pre-flight PII detector/masker (API keys, PAN, Aadhaar, cards, phone, email).
-   - `utils/artifacts.ts`: Fenced code detector and isolated `srcDoc` builder with CSP and error bridge (no `allow-same-origin`).
-4. **State & Hooks (`src/stores/`, `src/hooks/`):**
-   - `settings-store.ts`, `ui-store.ts`, `chat-store.ts`.
-   - `useChatStream.ts` (rAF token batching, concurrent background streams, edit-and-fork, regenerate, continue), `useAttachments.ts` (per-turn clear, Canvas compression, large-paste chip), `useVoiceInput.ts`, `useVoiceOutput.ts`, `useKeyboardShortcuts.ts`.
-5. **UI (`src/components/`):**
-   - `layout/`: `AppShell`, `TopBar`, `OverlayHost`, `ErrorBoundary`, `NexusLogo`.
-   - `sidebar/Sidebar.tsx`, `chat/` (`BentoEmptyState`, `ChatStream`, `MessageBubble`), `reasoning/DeepThinkAccordion.tsx`, `grounding/GroundingUI.tsx`, `markdown/` (`MarkdownRenderer`, `CodeBlock`, `MermaidBlock`), `composer/FloatingComposer.tsx`, `artifacts/ArtifactSplitPane.tsx`, `modals/` (`CommandPalette`, `PersonaBuilderModal`, `MemoryVaultModal`, `PromptLibraryModal`, `SettingsModal`, `ImportExportModal`, `ShortcutsModal`, `LightboxModal`), `diagnostics/DiagnosticsHUD.tsx`.
+   - `model-capabilities.ts`: Single source of truth blocking deprecated/non-chat models (`1.x`, `2.0`, `2.5`, bare `3.5-flash`, `3.5-pro`, `3.7-flash`, `4-argon`, `*-live-*`), emitting `ThinkingLevel` enums, omitting legacy sampling params on modern models, and auto-stripping rejected config fields.
+   - `model-sync.ts`: Live Google `models.list()` discovery, 5-min cache, Gemini 4 / 3.8 / 3.5-Flash-Lite ranking.
+   - `client.ts`: `@google/genai` client factory (`v1beta` for AI Studio), multi-key pool (`x-gemini-api-keys` > `GEMINI_API_KEYS` > `GEMINI_API_KEY`), SHA-256 fingerprint cooldowns, backend cache.
+   - `failover.ts`: Error classifier, 2D `(Model × Key)` rotation planner, circuit-breaker cooldowns, jittered backoff.
+   - `sse.ts`, `thinking.ts`, `grounding.ts`, `prompt-compiler.ts` (trims trailing `model` prefill turns).
+   - `/api/chat`, `/api/models`, `/api/enhance-prompt`, `/api/health` (readiness metadata for Redis, Cloud Sync, and Billing mode).
+3. **Resilience, Security, Billing & Storage (`src/lib/`):**
+   - `crypto/byok-vault.ts`: AES-GCM v3 encrypted multi-key vault in IndexedDB.
+   - `utils/rate-limiter.ts`: Upstash Redis REST distributed limiter with automatic in-memory fallback + secret-redacting structured logger.
+   - `utils/security.ts`: SHA-256 `timingSafeEqualStrings`, CSP builder, SVG/HTML sanitizer, origin validator.
+   - `utils/validators.ts`: Zod v4 schemas, bulk key parser, magic-byte upload verifier, CSV formula escaping.
+   - `db/cloud-adapter.ts` + `supabase/schema.sql`: Optional RLS-hardened Cloud Sync contract.
+   - `billing/provider.ts`: Env-gated Razorpay / Stripe status resolver (defaults strictly to `byok-free`).
+   - `db/dag.ts`, `db/schema.ts`, `db/repository.ts`, `db/sync.ts`, `db/import-export.ts`.
+4. **Cross-Platform & PWA:**
+   - `public/sw.js` (production-only SW bypassing `/api/*`) + `src/app/offline/page.tsx`.
+   - `src-tauri/tauri.conf.json` (Windows/macOS/Linux desktop wrapper) + `capacitor.config.ts` (Android/iOS mobile wrapper) + `.gitattributes`.
+5. **UI & Hooks (`src/components/`, `src/hooks/`, `src/stores/`):**
+   - `BentoEmptyState` (SSR-safe greeting), `ChatStream` (explicit user-intent + deferred `ResizeObserver` auto-scroll), `DeepThinkAccordion`, `GroundingUI`, `ArtifactSplitPane`, `FloatingComposer`, `PlansModal`, `SettingsModal`, `CommandPalette`, `PersonaBuilderModal`, `MemoryVaultModal`, `PromptLibraryModal`, `ImportExportModal`, `DiagnosticsHUD`.

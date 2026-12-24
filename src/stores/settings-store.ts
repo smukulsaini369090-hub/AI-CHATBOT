@@ -143,6 +143,10 @@ interface SettingsState {
   serverKeyCount: number;
   accessCodeRequired: boolean;
   accessCode: string;
+  rateLimitBackend: "redis" | "memory";
+  cloudSyncEnabled: boolean;
+  billingMode: "byok-free" | "hosted-plans";
+  billingNote: string;
 
   /** Full decrypted pool kept strictly in RAM; never exposed in exports/logs. */
   byokEntries: VaultKeySecret[];
@@ -206,6 +210,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   serverKeyCount: 0,
   accessCodeRequired: false,
   accessCode: "",
+  rateLimitBackend: "memory",
+  cloudSyncEnabled: false,
+  billingMode: "byok-free",
+  billingNote: "",
 
   byokEntries: [],
   byokKeysMeta: [],
@@ -494,11 +502,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         serverKeyConfigured?: boolean;
         serverKeyCount?: number;
         accessCodeRequired?: boolean;
+        rateLimitBackend?: "redis" | "memory";
+        cloudSyncEnabled?: boolean;
+        billingMode?: "byok-free" | "hosted-plans";
+        billingNote?: string;
       };
       set({
         serverKeyConfigured: Boolean(data.serverKeyConfigured),
         serverKeyCount: data.serverKeyCount ?? (data.serverKeyConfigured ? 1 : 0),
         accessCodeRequired: Boolean(data.accessCodeRequired),
+        rateLimitBackend: data.rateLimitBackend ?? "memory",
+        cloudSyncEnabled: Boolean(data.cloudSyncEnabled),
+        billingMode: data.billingMode ?? "byok-free",
+        billingNote: data.billingNote ?? "",
       });
     } catch {
       // Offline or unreachable

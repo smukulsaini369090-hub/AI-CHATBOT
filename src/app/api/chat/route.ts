@@ -44,7 +44,7 @@ import {
   ThinkTagStreamSplitter,
 } from "@/lib/ai/thinking";
 import {
-  checkRateLimit,
+  checkDistributedRateLimit,
   getClientIp,
   logServerEvent,
 } from "@/lib/utils/rate-limiter";
@@ -88,7 +88,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const clientIp = getClientIp(request.headers);
-  const rateLimit = checkRateLimit(clientIp);
+  const rateLimit = await checkDistributedRateLimit(clientIp);
   if (!rateLimit.allowed) {
     return createErrorResponse(
       429,

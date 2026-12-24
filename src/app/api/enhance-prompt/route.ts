@@ -16,7 +16,7 @@ import {
   stripOptionalConfig,
 } from "@/lib/ai/model-capabilities";
 import { syncModelsWithKeyPool } from "@/lib/ai/model-sync";
-import { checkRateLimit, getClientIp, logServerEvent } from "@/lib/utils/rate-limiter";
+import { checkDistributedRateLimit, getClientIp, logServerEvent } from "@/lib/utils/rate-limiter";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
 import { enhancePromptRequestSchema } from "@/lib/utils/validators";
 
@@ -34,7 +34,7 @@ export async function POST(request: Request): Promise<Response> {
     return createErrorResponse(401, "ACCESS_CODE_REQUIRED", "Invalid or missing workspace access code.", requestId);
   }
 
-  const rl = checkRateLimit(`enhance:${getClientIp(request.headers)}`);
+  const rl = await checkDistributedRateLimit(`enhance:${getClientIp(request.headers)}`);
   if (!rl.allowed) {
     return createErrorResponse(429, "RATE_LIMITED", "Please wait a moment before enhancing again.", requestId);
   }

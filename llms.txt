@@ -1,26 +1,19 @@
 # Nexus AI 3D
 
-> Local-first multimodal AI workspace built with Next.js 15, React 19, strict TypeScript 5.9, Tailwind CSS v4 (OKLCH), Dexie.js (IndexedDB), and the official `@google/genai` SDK. Engineered by Mukul Saini.
+> Institutional-grade, local-first multimodal AI workspace built with Next.js 15, React 19, strict TypeScript 5.9, Tailwind CSS v4 (OKLCH), Dexie.js (IndexedDB), and the official `@google/genai` SDK. Engineered by Mukul Saini.
 
 ## Architecture Summary
-- **Zero-Buffer SSE Engine:** `src/app/api/chat/route.ts` validates requests (origin, passcode, IP rate limit, Zod, magic bytes), streams typed SSE events (`meta`, `thought`, `token`, `grounding`, `failover`, `reset`, `usage`, `done`), and runs transactional failover across compatible Gemini 2.5 / 3 models.
-- **Local-First DAG Persistence:** `src/lib/db/` stores non-linear branching conversations, artifacts, folders, Gems, memories, and prompts in IndexedDB with `BroadcastChannel` multi-tab sync and an in-memory fallback.
-- **Sandboxed Artifacts Canvas:** `src/components/artifacts/ArtifactSplitPane.tsx` renders HTML, React/JSX, SVG, Mermaid, CSV, JSON, and Markdown inside an isolated `iframe` (zero `allow-same-origin`).
-- **Hybrid Secret Safety:** Supports server `GEMINI_API_KEY` and Web Crypto AES-GCM encrypted client BYOK keys via `x-gemini-api-key`.
+- **Active Gemini 4 / 3.8 / 3.5-Flash-Lite Pipeline:** `src/lib/ai/model-capabilities.ts`, `model-sync.ts`, and `client.ts` discover live active models, block retired IDs, migrate to `ThinkingLevel`, omit deprecated sampling params, and rotate 2D `(Model × Key)` pools.
+- **Resilient SSE Engine:** `src/app/api/chat/route.ts` validates origin, SHA-256 constant-time passcode, distributed Redis/memory rate limit, Zod v4 schema, and magic bytes, streaming typed SSE events with transactional `event: reset` and client pre-token reconnect.
+- **Freemium & Zero-Cost Enterprise Adapters:** `Free (BYOK)` runs forever at ₹0; optional env-gated Upstash Redis, Supabase RLS Cloud Sync (`supabase/schema.sql`), and Razorpay/Stripe hosted plans (`src/config/plans.ts`, `src/lib/billing/provider.ts`).
+- **Offline PWA & Cross-Platform:** `public/sw.js` + `/offline` fallback, `src-tauri/tauri.conf.json` (desktop), and `capacitor.config.ts` (mobile).
 
 ## Key Files
-- [package.json](package.json): Dependencies and verification scripts.
-- [src/types/index.ts](src/types/index.ts): Shared TypeScript contracts (DAG, SSE union, Artifact union, `StorageRepository`).
-- [src/app/api/chat/route.ts](src/app/api/chat/route.ts): Primary streaming & transactional failover route handler.
-- [src/app/api/health/route.ts](src/app/api/health/route.ts): Health status (`GET`) and live Gemini ping (`POST`).
-- [src/app/api/enhance-prompt/route.ts](src/app/api/enhance-prompt/route.ts): One-click prompt enhancer route.
-- [src/components/layout/AppShell.tsx](src/components/layout/AppShell.tsx): Main `100dvh` workspace shell.
-- [src/components/artifacts/ArtifactSplitPane.tsx](src/components/artifacts/ArtifactSplitPane.tsx): Live interactive Artifacts Canvas.
-- [llms-full.txt](llms-full.txt): Extended architecture guide for coding agents.
-
-## Setup
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
+- [ARCHITECTURE.md](ARCHITECTURE.md): System contracts, tradeoffs, and failure modes.
+- [SECURITY.md](SECURITY.md): Security architecture and disclosure policy.
+- [src/lib/ai/model-capabilities.ts](src/lib/ai/model-capabilities.ts): Active model filters & `ThinkingLevel` config builder.
+- [src/app/api/chat/route.ts](src/app/api/chat/route.ts): Primary streaming & 2D rotation route handler.
+- [src/app/api/health/route.ts](src/app/api/health/route.ts): Liveness, readiness, and key-pool auto-discovery endpoint.
+- [src/config/plans.ts](src/config/plans.ts): Free BYOK + optional hosted Pro/Team entitlements.
+- [supabase/schema.sql](supabase/schema.sql): RLS-hardened optional Cloud Sync schema.
+- [llms-full.txt](llms-full.txt): Extended agent architecture guide.

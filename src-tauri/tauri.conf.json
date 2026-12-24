@@ -1,0 +1,32 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nexus AI 3D",
+  "version": "2.1.0",
+  "identifier": "in.mukulsaini.nexusai3d",
+  "build": {
+    "frontendDist": "https://ai-chatbot-nu-wheat.vercel.app",
+    "devUrl": "http://localhost:3000"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Nexus AI 3D — Engineered by Mukul Saini",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 390,
+        "minHeight": 640,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self' https://ai-chatbot-nu-wheat.vercel.app; connect-src 'self' https://ai-chatbot-nu-wheat.vercel.app https://generativelanguage.googleapis.com"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "../public/icons/nexus-logo.svg"
+    ]
+  }
+}

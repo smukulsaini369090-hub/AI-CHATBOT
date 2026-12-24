@@ -1,13 +1,17 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
-test.describe("Nexus AI 3D v2.0 E2E", () => {
-  test("boots cleanly with zero console errors and no horizontal overflow", async ({ page }) => {
+test.describe("Nexus AI 3D v2.1 Institutional E2E", () => {
+  test("boots cleanly at 1440x900 with zero console errors and passes axe critical/serious checks", async ({
+    page,
+  }) => {
     const consoleErrors: string[] = [];
     page.on("pageerror", (err) => consoleErrors.push(err.message));
     page.on("console", (msg) => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /what should we build today/i })).toBeVisible();
 
@@ -15,7 +19,25 @@ test.describe("Nexus AI 3D v2.0 E2E", () => {
       () => document.documentElement.scrollWidth <= window.innerWidth + 1,
     );
     expect(overflow).toBe(true);
+
+    const a11y = await new AxeBuilder({ page }).analyze();
+    const severe = a11y.violations.filter(
+      (v) => v.impact === "critical" || v.impact === "serious",
+    );
+    expect(severe, JSON.stringify(severe.map((s) => s.id))).toEqual([]);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test("renders cleanly at 390x844 mobile viewport with zero horizontal overflow", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: /what should we build today/i })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth + 1,
+    );
+    expect(overflow).toBe(true);
   });
 
   test("dispatches Bento starter with mocked SSE stream and renders DeepThink + Grounding", async ({
@@ -52,12 +74,32 @@ test.describe("Nexus AI 3D v2.0 E2E", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });
 
-  test("/api/health responds cleanly without leaking keys", async ({ request }) => {
+  test("opens Plans modal showing Free (BYOK) at ₹0 with honest hosted billing state", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: /Nexus AI 3D Plans/i })).toBeVisible();
+    await expect(page.getByText("Free (BYOK)")).toBeVisible();
+    await expect(page.getByText("₹0")).toBeVisible();
+  });
+
+  test("/offline fallback page and /api/health readiness endpoint respond cleanly", async ({
+    page,
+    request,
+  }) => {
+    await page.goto("/offline");
+    await expect(page.getByRole("heading", { name: /you are offline/i })).toBeVisible();
+
     const res = await request.get("/api/health");
     expect(res.ok()).toBe(true);
     const body = await res.json();
     expect(body.status).toBe("ok");
     expect(body.creator).toBe("Mukul Saini");
+    expect(body).toHaveProperty("rateLimitBackend");
+    expect(body).toHaveProperty("cloudSyncEnabled");
+    expect(body).toHaveProperty("billingMode");
     expect(body).not.toHaveProperty("apiKey");
     expect(body).not.toHaveProperty("GEMINI_API_KEY");
   });

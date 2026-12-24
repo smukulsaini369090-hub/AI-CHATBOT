@@ -1,7 +1,16 @@
-import { createHash } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { GoogleGenAI } from "@google/genai";
-import { timingSafeEqualStrings } from "@/lib/utils/security";
 import { isPlausibleGeminiApiKey, maskSecret, parseBulkApiKeys } from "@/lib/utils/validators";
+
+/**
+ * Constant-time string comparison using SHA-256 digests so neither content nor
+ * passcode length leaks via timing side-channels (server-only).
+ */
+export function timingSafeEqualStrings(a: string, b: string): boolean {
+  const digestA = createHash("sha256").update(a, "utf8").digest();
+  const digestB = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(digestA, digestB);
+}
 
 export type KeyBackend = "gemini" | "vertex-express";
 

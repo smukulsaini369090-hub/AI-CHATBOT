@@ -39,6 +39,10 @@ const LightboxModal = dynamic(
   () => import("@/components/modals/LightboxModal").then((m) => m.LightboxModal),
   { ssr: false },
 );
+const PlansModal = dynamic(
+  () => import("@/components/modals/PlansModal").then((m) => m.PlansModal),
+  { ssr: false },
+);
 
 export function OverlayHost() {
   const activeModal = useUiStore((s) => s.activeModal);
@@ -62,6 +66,8 @@ export function OverlayHost() {
       return <DiagnosticsHUD />;
     case "lightbox":
       return <LightboxModal />;
+    case "plans":
+      return <PlansModal />;
     default:
       return null;
   }

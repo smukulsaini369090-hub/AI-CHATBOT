@@ -172,14 +172,14 @@ export const workspaceBackupSchema = z.object({
   schemaVersion: z.literal(2),
   app: z.literal("nexus-ai-3d"),
   exportedAt: z.string(),
-  chats: z.array(z.record(z.unknown())),
-  messages: z.array(z.record(z.unknown())),
-  artifacts: z.array(z.record(z.unknown())).default([]),
+  chats: z.array(z.record(z.string(), z.unknown())),
+  messages: z.array(z.record(z.string(), z.unknown())),
+  artifacts: z.array(z.record(z.string(), z.unknown())).default([]),
   folders: z.array(folderRecordSchema).default([]),
   personas: z.array(personaRecordSchema).default([]),
   memories: z.array(memoryRecordSchema).default([]),
   prompts: z.array(promptTemplateSchema).default([]),
-  settings: z.record(z.unknown()).optional(),
+  settings: z.record(z.string(), z.unknown()).optional(),
 });
 
 /* ────────────────── SECURITY & SANITIZATION HELPERS ────────────────── */

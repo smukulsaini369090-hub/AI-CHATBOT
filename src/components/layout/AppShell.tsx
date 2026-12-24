@@ -96,13 +96,18 @@ export function AppShell({ initialChatId }: AppShellProps) {
     });
   }, [hydrateChats, hydrateSettings, refreshSidebar, refreshVault]);
 
-  // Online / offline detector
+  // Online / offline detector + production-only Service Worker registration
   useEffect(() => {
     setIsOnline(navigator.onLine);
     const onOnline = () => setIsOnline(true);
     const onOffline = () => setIsOnline(false);
     window.addEventListener("online", onOnline);
     window.addEventListener("offline", onOffline);
+
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    }
+
     return () => {
       window.removeEventListener("online", onOnline);
       window.removeEventListener("offline", onOffline);

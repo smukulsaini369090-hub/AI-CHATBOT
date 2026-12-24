@@ -5,7 +5,7 @@ import {
 } from "@/lib/ai/client";
 import { classifyGeminiError } from "@/lib/ai/failover";
 import { syncModelsWithKeyPool } from "@/lib/ai/model-sync";
-import { checkRateLimit, getClientIp, logServerEvent } from "@/lib/utils/rate-limiter";
+import { checkDistributedRateLimit, getClientIp, logServerEvent } from "@/lib/utils/rate-limiter";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
 
 export const runtime = "nodejs";
@@ -51,7 +51,7 @@ export async function POST(request: Request): Promise<Response> {
     return createErrorResponse(401, "ACCESS_CODE_REQUIRED", "Invalid or missing workspace access code.", requestId);
   }
 
-  const rl = checkRateLimit(`models:${getClientIp(request.headers)}`);
+  const rl = await checkDistributedRateLimit(`models:${getClientIp(request.headers)}`);
   if (!rl.allowed) {
     return createErrorResponse(429, "RATE_LIMITED", "Too many model sync requests. Wait a few seconds.", requestId);
   }
