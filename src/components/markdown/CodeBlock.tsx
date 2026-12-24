@@ -121,7 +121,7 @@ export function CodeBlock({
             <button
               type="button"
               onClick={() => onOpenInCanvas(lang, code)}
-              className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-base)] transition hover:bg-[var(--accent-base)] hover:text-[var(--accent-fg)]"
+              className="inline-flex items-center gap-1 rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-ink)] transition hover:bg-[var(--accent-base)] hover:text-[var(--accent-fg)]"
             >
               <Play className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
               Canvas

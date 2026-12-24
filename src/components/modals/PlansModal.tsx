@@ -138,7 +138,7 @@ export function PlansModal() {
                           isFree || unlockedThis
                             ? "bg-[var(--status-emerald-soft)] text-[var(--status-emerald)]"
                             : plan.highlighted
-                              ? "bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                              ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                               : "bg-[var(--bg-surface-3)] text-[var(--text-secondary)]",
                         )}
                       >

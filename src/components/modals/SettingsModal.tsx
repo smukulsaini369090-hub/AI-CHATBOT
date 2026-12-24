@@ -200,7 +200,7 @@ export function SettingsModal() {
               className={cn(
                 "flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-medium transition",
                 settingsTab === t.id
-                  ? "bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                  ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                   : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]",
               )}
             >
@@ -299,7 +299,7 @@ export function SettingsModal() {
                         className={cn(
                           "rounded-lg border px-2 py-2 text-[11px] font-medium capitalize transition",
                           settings.theme === t
-                            ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                            ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                             : "border-[var(--border-subtle)] bg-[var(--bg-surface-1)] text-[var(--text-secondary)]",
                         )}
                       >
@@ -320,7 +320,7 @@ export function SettingsModal() {
                         className={cn(
                           "rounded-full border px-3 py-1 text-[11px] font-medium capitalize",
                           settings.accent === hue
-                            ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                            ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                             : "border-[var(--border-subtle)] bg-[var(--bg-surface-1)] text-[var(--text-secondary)]",
                         )}
                       >
@@ -547,7 +547,7 @@ export function SettingsModal() {
                           <span className="font-medium text-[var(--text-primary)]">{m.label}</span>{" "}
                           <span className="font-mono text-[10px] text-[var(--text-muted)]">{m.id}</span>
                           {m.isDefault && (
-                            <span className="ml-1.5 rounded bg-[var(--accent-soft)] px-1 py-0.5 font-mono text-[9px] text-[var(--accent-base)]">
+                            <span className="ml-1.5 rounded bg-[var(--accent-soft)] px-1 py-0.5 font-mono text-[9px] text-[var(--accent-ink)]">
                               BEST
                             </span>
                           )}
@@ -573,7 +573,7 @@ export function SettingsModal() {
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="font-semibold text-[var(--text-primary)]">Multi-Key Rotation Pool</div>
-                    <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent-base)]">
+                    <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent-ink)]">
                       {byokKeysMeta.filter((k) => k.enabled).length} BYOK active
                       {serverKeyConfigured ? ` + ${serverKeyCount} server` : ""}
                     </span>

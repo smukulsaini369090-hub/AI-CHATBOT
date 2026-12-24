@@ -217,7 +217,7 @@ export function ArtifactSplitPane({ onFixErrorWithAi }: ArtifactSplitPaneProps) 
       {/* Top Toolbar */}
       <div className="flex h-[52px] shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent-base)]">
+          <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--accent-soft)] text-[var(--accent-ink)]">
             <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           </span>
           {chatArtifacts.length > 1 ? (
@@ -339,7 +339,7 @@ export function ArtifactSplitPane({ onFixErrorWithAi }: ArtifactSplitPaneProps) 
                   className={cn(
                     "rounded px-1.5 py-0.5 font-medium transition",
                     showDiff
-                      ? "bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                       : "text-[var(--text-muted)] hover:bg-[var(--bg-surface-3)]",
                   )}
                 >

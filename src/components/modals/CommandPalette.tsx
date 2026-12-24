@@ -190,7 +190,7 @@ function PaletteItem({
   return (
     <Command.Item
       onSelect={onSelect}
-      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium normal-case tracking-normal text-[var(--text-primary)] outline-none transition aria-selected:bg-[var(--accent-soft)] aria-selected:text-[var(--accent-base)]"
+      className="flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium normal-case tracking-normal text-[var(--text-primary)] outline-none transition aria-selected:bg-[var(--accent-soft)] aria-selected:text-[var(--accent-ink)]"
     >
       {children}
     </Command.Item>

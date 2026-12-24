@@ -411,7 +411,7 @@ export function FloatingComposer({
 
           {/* Live Voice Waveform */}
           {voice.isListening && (
-            <div className="mb-2 flex items-center gap-2 rounded-xl bg-[var(--accent-soft)]/50 px-3 py-1.5 text-xs text-[var(--accent-base)]">
+            <div className="mb-2 flex items-center gap-2 rounded-xl bg-[var(--accent-soft)]/50 px-3 py-1.5 text-xs text-[var(--accent-ink)]">
               <span className="font-medium">Listening ({settings.voiceLang})...</span>
               <div className="flex h-4 flex-1 items-center gap-1" aria-hidden="true">
                 {voice.levels.map((lvl, idx) => (
@@ -480,7 +480,7 @@ export function FloatingComposer({
                 <DropdownMenu.Trigger asChild>
                   <button
                     type="button"
-                    aria-label="DeepThink reasoning effort"
+                    aria-label="Think — DeepThink reasoning effort"
                     className={cn(
                       "inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition",
                       composerThinkingEffort !== "off"
@@ -527,7 +527,7 @@ export function FloatingComposer({
                 onClick={() => setComposerSearchEnabled(!composerSearchEnabled)}
                 disabled={!isOnline}
                 aria-pressed={composerSearchEnabled}
-                aria-label="Toggle live Google Search grounding"
+                aria-label="Web — Toggle live Google Search grounding"
                 title={isOnline ? "Live Google Search (Alt+W)" : "Offline"}
                 className={cn(
                   "inline-flex h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition disabled:opacity-40",
@@ -553,7 +553,7 @@ export function FloatingComposer({
                 }}
                 disabled={!isOnline}
                 aria-pressed={composerDeepResearch}
-                aria-label="Toggle Deep Research mode"
+                aria-label="Research — Toggle Deep Research mode"
                 title="Deep Research (Web + High Thinking)"
                 className={cn(
                   "hidden h-8 items-center gap-1 rounded-lg border px-2 text-[11px] font-medium transition sm:inline-flex disabled:opacity-40",
@@ -571,7 +571,7 @@ export function FloatingComposer({
                 <DropdownMenu.Trigger asChild>
                   <button
                     type="button"
-                    aria-label="Select AI persona"
+                    aria-label={`${activePersona?.name ?? "Nexus"} — Select AI persona`}
                     className="hidden h-8 items-center gap-1 rounded-lg border border-transparent px-2 text-[11px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-3)] md:inline-flex"
                   >
                     <Sparkles className="h-3.5 w-3.5 text-[var(--accent-base)]" strokeWidth={1.75} />

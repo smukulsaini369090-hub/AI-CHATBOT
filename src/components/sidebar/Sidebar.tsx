@@ -248,7 +248,7 @@ export function Sidebar() {
             className={cn(
               "shrink-0 rounded-full px-2 py-0.5 text-[10.5px] font-medium transition",
               sidebarFilter === pill.id
-                ? "bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                 : "text-[var(--text-muted)] hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]",
             )}
           >
@@ -313,7 +313,7 @@ export function Sidebar() {
                   className={cn(
                     "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition",
                     selectedFolderId === f.id
-                      ? "bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                      ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                       : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-2)]",
                   )}
                 >

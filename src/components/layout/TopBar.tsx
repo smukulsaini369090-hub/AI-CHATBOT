@@ -287,7 +287,7 @@ export function TopBar() {
           <DropdownMenu.Trigger asChild>
             <button
               type="button"
-              aria-label="Output language"
+              aria-label={`${LANGUAGE_RULES[activeLang].shortLabel} — Output language`}
               className="hidden h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] px-2 text-[11px] font-medium text-[var(--text-secondary)] transition hover:bg-[var(--bg-surface-3)] hover:text-[var(--text-primary)] sm:inline-flex"
             >
               <span>{LANGUAGE_RULES[activeLang].shortLabel}</span>
@@ -309,7 +309,7 @@ export function TopBar() {
                   }}
                   className={cn(
                     "flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-xs outline-none transition hover:bg-[var(--bg-surface-3)]",
-                    activeLang === mode && "bg-[var(--accent-soft)] text-[var(--accent-base)]",
+                    activeLang === mode && "bg-[var(--accent-soft)] text-[var(--accent-ink)]",
                   )}
                 >
                   <span>{LANGUAGE_RULES[mode].label}</span>
@@ -323,7 +323,7 @@ export function TopBar() {
         <button
           type="button"
           onClick={() => openModal("command-palette")}
-          aria-label="Open command palette"
+          aria-label="Open command palette (K)"
           className="hidden h-8 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/60 px-2 text-[11px] text-[var(--text-muted)] transition hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] md:inline-flex"
         >
           <Search className="h-3.5 w-3.5" strokeWidth={1.75} />
@@ -380,7 +380,7 @@ export function TopBar() {
           className={cn(
             "touch-target inline-flex h-8 w-8 items-center justify-center rounded-lg transition",
             artifactPaneOpen
-              ? "bg-[var(--accent-soft)] text-[var(--accent-base)]"
+              ? "bg-[var(--accent-soft)] text-[var(--accent-ink)]"
               : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-3)] hover:text-[var(--text-primary)]",
           )}
         >

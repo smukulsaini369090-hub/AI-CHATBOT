@@ -110,7 +110,7 @@ export function BentoEmptyState({ onPickStarter }: BentoEmptyStateProps) {
               className={cn(
                 "rounded-full border px-3 py-1 text-xs font-medium transition",
                 category === cat.id
-                  ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-base)]"
+                  ? "border-[var(--accent-border)] bg-[var(--accent-soft)] text-[var(--accent-ink)]"
                   : "border-[var(--border-subtle)] bg-[var(--bg-surface-1)]/60 text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
               )}
             >

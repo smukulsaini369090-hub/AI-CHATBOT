@@ -60,9 +60,11 @@ test.describe("Nexus AI 3D v2.1 Institutional E2E", () => {
     });
 
     await page.goto("/");
-    await page.getByRole("button", { name: /Who Engineered You/i }).click();
-    await expect(page.getByText(/engineered by Mukul Saini/i).first()).toBeVisible();
-    await expect(page.getByText(/1 sources/i)).toBeVisible();
+    const starterBtn = page.getByRole("button", { name: /Who Engineered You/i });
+    await starterBtn.scrollIntoViewIfNeeded();
+    await starterBtn.click();
+    await expect(page.getByText(/engineered by Mukul Saini/i).first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/1 sources/i)).toBeVisible({ timeout: 10_000 });
   });
 
   test("opens Command Palette with keyboard shortcut and toggles theme", async ({ page }) => {

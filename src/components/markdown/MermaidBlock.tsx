@@ -103,7 +103,7 @@ export function MermaidBlock({ chart, isStreaming = false, onOpenInCanvas }: Mer
             <button
               type="button"
               onClick={() => onOpenInCanvas("mermaid", chart)}
-              className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-base)] transition hover:bg-[var(--accent-base)] hover:text-[var(--accent-fg)]"
+              className="rounded-md border border-[var(--accent-border)] bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-ink)] transition hover:bg-[var(--accent-base)] hover:text-[var(--accent-fg)]"
             >
               Canvas
             </button>

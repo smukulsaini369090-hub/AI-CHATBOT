@@ -527,7 +527,7 @@ function ActionBtn({
       title={label}
       className={cn(
         "touch-target inline-flex h-7 w-7 items-center justify-center rounded-md transition hover:bg-[var(--bg-surface-2)] hover:text-[var(--text-primary)]",
-        active && "bg-[var(--accent-soft)] text-[var(--accent-base)]",
+        active && "bg-[var(--accent-soft)] text-[var(--accent-ink)]",
       )}
     >
       {children}
