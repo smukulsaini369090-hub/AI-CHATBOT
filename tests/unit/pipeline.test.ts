@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   clearKeyCooldowns,
+  getCandidateBackends,
   isKeyModelCoolingDown,
   markKeyCooldown,
   markKeyModelCooldown,
   prioritizeHealthyKeys,
   resolveGeminiApiKeys,
+  setKeyBackend,
 } from "@/lib/ai/client";
-import { buildRotationPlan } from "@/lib/ai/failover";
+import { buildRotationPlan, classifyGeminiError } from "@/lib/ai/failover";
 import { normalizeAndRankModels } from "@/lib/ai/model-sync";
 import { parseBulkApiKeys } from "@/lib/utils/validators";
 
@@ -91,6 +93,18 @@ describe("Multi-key pool & rotation pipeline", () => {
       { model: "gemini-2.5-pro", key: "key-1" },
       { model: "gemini-2.5-flash", key: "key-1" },
     ]);
+  });
+  it("caches winning backend (AI Studio vs Vertex Express) and surfaces actionable error detail", () => {
+    const key = "sample-express-key-0123456789";
+    expect(getCandidateBackends(key)).toEqual(["gemini", "vertex-express"]);
+    setKeyBackend(key, "vertex-express");
+    expect(getCandidateBackends(key)).toEqual(["vertex-express", "gemini"]);
+
+    const classified = classifyGeminiError(
+      new Error('403 {"error":{"message":"Generative Language API has not been used in project"}}'),
+    );
+    expect(classified.statusCode).toBe(403);
+    expect(classified.userMessage).toContain("Generative Language API");
   });
 });
 

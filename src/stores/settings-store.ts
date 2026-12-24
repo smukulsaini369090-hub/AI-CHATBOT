@@ -388,10 +388,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       }
 
       if (!res.ok && !data.healthyCount) {
+        const detailedError =
+          data.error?.message ||
+          data.results?.find((r) => r.error)?.error ||
+          `Request failed (HTTP ${res.status}).`;
         return {
           healthyCount: 0,
           totalCount: data.totalCount ?? 1,
-          error: data.error?.message ?? `HTTP ${res.status}`,
+          error: detailedError,
         };
       }
       return {

@@ -1,5 +1,6 @@
 import { LIMITS } from "@/config/constants";
 import { DEFAULT_FAILOVER_ORDER, resolveModel } from "@/config/models";
+import { redactSecrets } from "@/lib/utils/rate-limiter";
 import type { FailoverAttempt } from "@/types";
 
 export interface ClassifiedError {
@@ -8,6 +9,14 @@ export interface ClassifiedError {
   code: string;
   userMessage: string;
   isRateLimit: boolean;
+}
+
+function summarizeProviderDetail(rawMessage: string): string {
+  const redacted = redactSecrets(rawMessage).replace(/\s+/g, " ").trim();
+  // Extract Google JSON `"message":"..."` when SDK embeds JSON error body
+  const jsonMsg = redacted.match(/"message"\s*:\s*"([^"]{4,220})"/);
+  const picked = jsonMsg?.[1] ?? redacted;
+  return picked.slice(0, 180);
 }
 
 /** In-memory circuit-breaker cooldown map (modelId -> epoch ms until retryable). */
@@ -33,11 +42,13 @@ export function clearModelCooldowns(): void {
 
 /**
  * Strictly classify Gemini API / network errors into retryable vs non-retryable.
- * Fixes legacy app.py blind `except Exception` retrying invalid keys across all models.
+ * Preserves Google's sanitized error detail so users see actionable causes
+ * (never a blind "HTTP 401").
  */
 export function classifyGeminiError(error: unknown): ClassifiedError {
   const rawMessage = error instanceof Error ? error.message : String(error ?? "Unknown error");
   const lower = rawMessage.toLowerCase();
+  const detail = summarizeProviderDetail(rawMessage);
 
   const statusMatch = rawMessage.match(/\b(400|401|403|404|429|500|502|503|504)\b/);
   const statusFromErr =
@@ -51,14 +62,24 @@ export function classifyGeminiError(error: unknown): ClassifiedError {
     status === 403 ||
     lower.includes("api_key_invalid") ||
     lower.includes("api key not valid") ||
+    lower.includes("api_key_service_blocked") ||
     lower.includes("permission_denied") ||
-    lower.includes("unauthenticated")
+    lower.includes("unauthenticated") ||
+    lower.includes("api keys are not supported")
   ) {
+    const httpStatus = status === 403 ? 403 : 401;
+    const hint = lower.includes("api_key_service_blocked") || lower.includes("has not been used")
+      ? "Enable Generative Language API for this key in Google Cloud / AI Studio."
+      : lower.includes("api key not valid") || lower.includes("api_key_invalid")
+        ? "Key rejected as invalid or revoked — create a fresh key in Google AI Studio."
+        : lower.includes("permission_denied")
+          ? "Key lacks permission or referrer/API restrictions blocked this request."
+          : "Check that your key is active (Google AI Studio or Vertex Express Mode).";
     return {
       retryable: false,
-      statusCode: 401,
+      statusCode: httpStatus,
       code: "INVALID_API_KEY",
-      userMessage: "Your Gemini API key was rejected. Check your key in Settings -> API Key Vault and try again.",
+      userMessage: detail ? `${hint} (${detail})` : hint,
       isRateLimit: false,
     };
   }
@@ -68,7 +89,9 @@ export function classifyGeminiError(error: unknown): ClassifiedError {
       retryable: false,
       statusCode: 400,
       code: "INVALID_ARGUMENT",
-      userMessage: "The request parameters or attachment format were rejected by Gemini. Adjust attachments or settings and retry.",
+      userMessage: detail
+        ? `Request rejected by Gemini (${detail}).`
+        : "The request parameters or attachment format were rejected by Gemini.",
       isRateLimit: false,
     };
   }
@@ -78,7 +101,7 @@ export function classifyGeminiError(error: unknown): ClassifiedError {
       retryable: true,
       statusCode: 429,
       code: "RATE_LIMITED",
-      userMessage: "Rate limit or quota reached on this model. Waiting or switching to a backup engine.",
+      userMessage: "Rate limit or quota reached on this model. Waiting or switching to a backup key/engine.",
       isRateLimit: true,
     };
   }
@@ -88,7 +111,9 @@ export function classifyGeminiError(error: unknown): ClassifiedError {
       retryable: true,
       statusCode: 404,
       code: "MODEL_NOT_FOUND",
-      userMessage: "Selected model is unavailable for this API key. Switching to a compatible model.",
+      userMessage: detail
+        ? `Model unavailable for this key (${detail}).`
+        : "Selected model is unavailable for this API key. Switching to a compatible model.",
       isRateLimit: false,
     };
   }
@@ -118,7 +143,7 @@ export function classifyGeminiError(error: unknown): ClassifiedError {
     retryable: false,
     statusCode: status,
     code: "GEMINI_ERROR",
-    userMessage: rawMessage.slice(0, 260) || "Gemini failed to generate a response.",
+    userMessage: detail || "Gemini failed to generate a response.",
     isRateLimit: false,
   };
 }

@@ -1,10 +1,12 @@
 import { LANGUAGE_RULES } from "@/config/constants";
 import {
   createGeminiClient,
+  getCandidateBackends,
   markKeyCooldown,
   markKeyModelCooldown,
   prioritizeHealthyKeys,
   resolveGeminiApiKeys,
+  setKeyBackend,
   verifyAccessPasscode,
 } from "@/lib/ai/client";
 import { buildRotationPlan, classifyGeminiError } from "@/lib/ai/failover";
@@ -72,18 +74,35 @@ export async function POST(request: Request): Promise<Response> {
 
   for (const slot of plan) {
     try {
-      const ai = createGeminiClient(slot.key.key);
-      const result = await ai.models.generateContent({
-        model: slot.model,
-        contents: prompt,
-        config: {
-          systemInstruction,
-          temperature: 0.4,
-          maxOutputTokens: 1024,
-          abortSignal: AbortSignal.timeout(15_000),
-        },
-      });
-      const enhanced = (result.text ?? "").trim();
+      const backends = getCandidateBackends(slot.key.key);
+      let enhanced = "";
+      let lastOpenErr: unknown;
+
+      for (const backend of backends) {
+        try {
+          const ai = createGeminiClient(slot.key.key, backend);
+          const result = await ai.models.generateContent({
+            model: slot.model,
+            contents: prompt,
+            config: {
+              systemInstruction,
+              temperature: 0.4,
+              maxOutputTokens: 1024,
+              abortSignal: AbortSignal.timeout(15_000),
+            },
+          });
+          setKeyBackend(slot.key.key, backend);
+          enhanced = (result.text ?? "").trim();
+          lastOpenErr = undefined;
+          break;
+        } catch (openErr) {
+          lastOpenErr = openErr;
+          if (classifyGeminiError(openErr).code !== "INVALID_API_KEY") {
+            throw openErr;
+          }
+        }
+      }
+      if (lastOpenErr) throw lastOpenErr;
       if (!enhanced) continue;
 
       logServerEvent({

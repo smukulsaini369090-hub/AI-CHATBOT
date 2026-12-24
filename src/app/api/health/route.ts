@@ -2,12 +2,15 @@ import { APP_CREATOR, APP_NAME, APP_VERSION } from "@/config/constants";
 import { BUILT_IN_MODELS } from "@/config/models";
 import {
   createGeminiClient,
+  getCandidateBackends,
   getServerKeyCount,
   isAccessCodeConfigured,
   isServerKeyConfigured,
   prioritizeHealthyKeys,
   resolveGeminiApiKeys,
+  setKeyBackend,
   verifyAccessPasscode,
+  type KeyBackend,
 } from "@/lib/ai/client";
 import { classifyGeminiError } from "@/lib/ai/failover";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
@@ -43,16 +46,19 @@ interface TestedKeyResult {
   label: string;
   masked: string;
   source: "byok" | "server";
+  backend?: KeyBackend;
   status: KeyHealthStatus;
   latencyMs?: number;
   model?: string;
+  statusCode?: number;
   error?: string;
 }
 
 /**
  * POST /api/health — Live multi-key validator & latency ping tester.
- * Tests every key in the supplied pool across fallback Gemini models and
- * returns masked per-key health (NEVER echoes raw keys).
+ * Automatically probes BOTH Google AI Studio (generativelanguage.googleapis.com)
+ * and Vertex AI Express Mode (aiplatform.googleapis.com), caching the working
+ * backend per SHA-256 fingerprint, and returning actionable sanitized errors.
  */
 export async function POST(request: Request): Promise<Response> {
   const requestId = crypto.randomUUID();
@@ -77,46 +83,65 @@ export async function POST(request: Request): Promise<Response> {
   const results: TestedKeyResult[] = [];
 
   for (const keyEntry of keys) {
-    const ai = createGeminiClient(keyEntry.key);
     const keyStart = Date.now();
     let passed = false;
     let lastStatus: KeyHealthStatus = "error";
+    let lastStatusCode = 401;
     let lastError = "Key check failed.";
 
-    for (const model of testModels) {
-      try {
-        await ai.models.generateContent({
-          model,
-          contents: "Reply with the single word: OK",
-          config: {
-            maxOutputTokens: 8,
-            temperature: 0,
-            abortSignal: AbortSignal.timeout(12_000),
-          },
-        });
-        results.push({
-          id: keyEntry.id,
-          label: keyEntry.label,
-          masked: keyEntry.masked,
-          source: keyEntry.source,
-          status: "ok",
-          latencyMs: Date.now() - keyStart,
-          model,
-        });
-        passed = true;
-        break;
-      } catch (err) {
-        const classified = classifyGeminiError(err);
-        lastError = classified.userMessage;
-        if (classified.code === "INVALID_API_KEY") {
-          lastStatus = "invalid";
+    const backends = getCandidateBackends(keyEntry.key);
+
+    for (const backend of backends) {
+      if (passed) break;
+      const ai = createGeminiClient(keyEntry.key, backend);
+      let backendRejectedKey = false;
+
+      for (const model of testModels) {
+        try {
+          await ai.models.generateContent({
+            model,
+            contents: "Reply with the single word: OK",
+            config: {
+              maxOutputTokens: 8,
+              temperature: 0,
+              abortSignal: AbortSignal.timeout(12_000),
+            },
+          });
+          setKeyBackend(keyEntry.key, backend);
+          results.push({
+            id: keyEntry.id,
+            label: keyEntry.label,
+            masked: keyEntry.masked,
+            source: keyEntry.source,
+            backend,
+            status: "ok",
+            latencyMs: Date.now() - keyStart,
+            model,
+          });
+          passed = true;
           break;
+        } catch (err) {
+          const classified = classifyGeminiError(err);
+          lastError = classified.userMessage;
+          lastStatusCode = classified.statusCode;
+
+          if (classified.code === "INVALID_API_KEY") {
+            lastStatus = "invalid";
+            backendRejectedKey = true;
+            break; // Try next backend (e.g. vertex-express) instead of more models
+          }
+          if (classified.isRateLimit) {
+            lastStatus = "rate_limited";
+            continue;
+          }
+          lastStatus = "error";
         }
-        if (classified.isRateLimit) {
-          lastStatus = "rate_limited";
-          continue;
-        }
-        lastStatus = "error";
+      }
+
+      if (!passed && !backendRejectedKey && lastStatus === "rate_limited") {
+        // Valid key on this backend, just rate-limited right now
+        setKeyBackend(keyEntry.key, backend);
+        break;
       }
     }
 
@@ -127,6 +152,7 @@ export async function POST(request: Request): Promise<Response> {
         masked: keyEntry.masked,
         source: keyEntry.source,
         status: lastStatus,
+        statusCode: lastStatusCode,
         latencyMs: Date.now() - keyStart,
         error: lastError,
       });
@@ -134,6 +160,13 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const firstOk = results.find((r) => r.status === "ok");
+  const firstFailure = results[0];
+  const responseStatus = firstOk
+    ? 200
+    : firstFailure?.statusCode && firstFailure.statusCode >= 400 && firstFailure.statusCode < 600
+      ? firstFailure.statusCode
+      : 401;
+
   return Response.json(
     {
       status: firstOk ? "ok" : "error",
@@ -142,15 +175,21 @@ export async function POST(request: Request): Promise<Response> {
       ...(firstOk
         ? {
             keySource: firstOk.source,
+            backend: firstOk.backend,
             model: firstOk.model,
             latencyMs: firstOk.latencyMs,
           }
-        : {}),
+        : {
+            error: {
+              code: firstFailure?.status === "rate_limited" ? "RATE_LIMITED" : "INVALID_API_KEY",
+              message: firstFailure?.error ?? "API key test failed.",
+            },
+          }),
       results,
       requestId,
     },
     {
-      status: firstOk ? 200 : 401,
+      status: responseStatus,
       headers: { "Cache-Control": "no-store" },
     },
   );

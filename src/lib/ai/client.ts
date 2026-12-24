@@ -3,6 +3,8 @@ import { GoogleGenAI } from "@google/genai";
 import { timingSafeEqualStrings } from "@/lib/utils/security";
 import { isPlausibleGeminiApiKey, maskSecret, parseBulkApiKeys } from "@/lib/utils/validators";
 
+export type KeyBackend = "gemini" | "vertex-express";
+
 export interface ResolvedApiKey {
   id: string;
   label: string;
@@ -13,9 +15,26 @@ export interface ResolvedApiKey {
 }
 
 /* ────────────────── IN-MEMORY KEY HEALTH & COOLDOWN TRACKER ────────────────── */
-/** Tracks cooldowns strictly by SHA-256 fingerprint — never stores raw keys. */
+/** Tracks cooldowns and working backend strictly by SHA-256 fingerprint — never stores raw keys. */
 const keyCooldownUntil = new Map<string, { until: number; reason: string }>();
 const keyModelCooldownUntil = new Map<string, { until: number; reason: string }>();
+const keyBackendCache = new Map<string, KeyBackend>();
+
+export function getKeyBackend(apiKey: string): KeyBackend | undefined {
+  return keyBackendCache.get(getKeyFingerprint(apiKey));
+}
+
+export function setKeyBackend(apiKey: string, backend: KeyBackend): void {
+  keyBackendCache.set(getKeyFingerprint(apiKey), backend);
+}
+
+/** Return ordered backends to probe for a given key (uses cached winner first). */
+export function getCandidateBackends(apiKey: string): KeyBackend[] {
+  const cached = getKeyBackend(apiKey);
+  if (cached === "vertex-express") return ["vertex-express", "gemini"];
+  if (cached === "gemini") return ["gemini", "vertex-express"];
+  return ["gemini", "vertex-express"];
+}
 
 export function getKeyFingerprint(apiKey: string): string {
   return createHash("sha256").update(apiKey).digest("hex").slice(0, 16);
@@ -63,6 +82,7 @@ export function isKeyModelCoolingDown(apiKey: string, modelId: string): boolean 
 export function clearKeyCooldowns(): void {
   keyCooldownUntil.clear();
   keyModelCooldownUntil.clear();
+  keyBackendCache.clear();
 }
 
 export function prioritizeHealthyKeys(
@@ -159,8 +179,16 @@ export function resolveGeminiApiKey(headers: Headers): ResolvedApiKey | null {
   return prioritizeHealthyKeys(pool)[0] ?? pool[0] ?? null;
 }
 
-/** Construct an official GoogleGenAI SDK client instance. */
-export function createGeminiClient(apiKey: string): GoogleGenAI {
+/**
+ * Construct an official GoogleGenAI SDK client instance.
+ * - "gemini" -> Google AI Studio / Gemini Developer API (generativelanguage.googleapis.com)
+ * - "vertex-express" -> Vertex AI Express Mode (aiplatform.googleapis.com)
+ */
+export function createGeminiClient(apiKey: string, backend?: KeyBackend): GoogleGenAI {
+  const resolved = backend ?? getKeyBackend(apiKey) ?? "gemini";
+  if (resolved === "vertex-express") {
+    return new GoogleGenAI({ vertexai: true, apiKey });
+  }
   return new GoogleGenAI({ apiKey });
 }
 

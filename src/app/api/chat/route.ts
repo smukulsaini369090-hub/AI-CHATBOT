@@ -2,11 +2,14 @@ import { CORE_IDENTITY_RULE, LIMITS, THINKING_BUDGETS } from "@/config/constants
 import { resolveModel, selectAutoRoutedModel } from "@/config/models";
 import {
   createGeminiClient,
+  getCandidateBackends,
   markKeyCooldown,
   markKeyModelCooldown,
   prioritizeHealthyKeys,
   resolveGeminiApiKeys,
+  setKeyBackend,
   verifyAccessPasscode,
+  type KeyBackend,
   type ResolvedApiKey,
 } from "@/lib/ai/client";
 import {
@@ -279,7 +282,6 @@ export async function POST(request: Request): Promise<Response> {
           activeKey = candidateSlot.key;
           attemptCounter += 1;
 
-          const ai = createGeminiClient(activeKey.key);
           const modelDef = resolveModel(activeModel);
           const thinkingSupported = modelDef.supportsThinking;
           const searchSupported = modelDef.supportsSearchGrounding;
@@ -334,6 +336,7 @@ export async function POST(request: Request): Promise<Response> {
             );
           }
 
+          const candidateBackends: KeyBackend[] = getCandidateBackends(activeKey.key);
           const xmlSplitter = new ThinkTagStreamSplitter();
           let emittedAnyOutput = false;
           let ttftMs: number | undefined;
@@ -343,11 +346,37 @@ export async function POST(request: Request): Promise<Response> {
           const attemptStart = Date.now();
 
           try {
-            const responseStream = await ai.models.generateContentStream({
-              model: activeModel,
-              contents: geminiContents,
-              config,
-            });
+            let winningBackend: KeyBackend = candidateBackends[0] ?? "gemini";
+            let streamOpened = false;
+            let lastOpenErr: unknown;
+            let responseStream: Awaited<ReturnType<ReturnType<typeof createGeminiClient>["models"]["generateContentStream"]>> | null = null;
+
+            for (const backend of candidateBackends) {
+              try {
+                const ai = createGeminiClient(activeKey.key, backend);
+                responseStream = await ai.models.generateContentStream({
+                  model: activeModel,
+                  contents: geminiContents,
+                  config,
+                });
+                winningBackend = backend;
+                setKeyBackend(activeKey.key, backend);
+                streamOpened = true;
+                break;
+              } catch (openErr) {
+                lastOpenErr = openErr;
+                const openClassified = classifyGeminiError(openErr);
+                // Only auto-fallback to Vertex Express / AI Studio on auth rejection
+                if (openClassified.code !== "INVALID_API_KEY") {
+                  throw openErr;
+                }
+              }
+            }
+
+            if (!streamOpened || !responseStream) {
+              throw lastOpenErr ?? new Error("Unable to authenticate with Gemini or Vertex Express.");
+            }
+            void winningBackend;
 
             for await (const chunk of responseStream) {
               if (abortController.signal.aborted) break;
