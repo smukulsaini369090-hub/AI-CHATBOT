@@ -47,6 +47,9 @@ export async function GET(): Promise<Response> {
       billingMode: billing.mode,
       billingProvider: billing.provider,
       billingNote: billing.checkoutNote,
+      licenseVerifierReady: billing.licenseVerifierReady,
+      powerCheckoutUrl: billing.powerCheckoutUrl,
+      commercialCheckoutUrl: billing.commercialCheckoutUrl,
     },
     {
       status: 200,

@@ -4,7 +4,7 @@ import { DEFAULT_MODEL_ID } from "@/config/models";
 import { DEFAULT_PERSONA_ID } from "@/config/personas";
 import { escapeHtml } from "@/lib/utils/security";
 import { createId, triggerFileDownload } from "@/lib/utils/tokens";
-import { sanitizeFilename, workspaceBackupSchema } from "@/lib/utils/validators";
+import { escapeCsvCell, sanitizeFilename, workspaceBackupSchema } from "@/lib/utils/validators";
 import type {
   ArtifactRecord,
   ChatRecord,
@@ -113,6 +113,126 @@ export function downloadChatHtml(chat: ChatRecord, activeMessages: readonly Mess
   const html = formatChatAsHtml(chat, activeMessages);
   const name = `${sanitizeFilename(chat.title, "nexus_chat")}.html`;
   triggerFileDownload(new Blob([html], { type: "text/html;charset=utf-8" }), name);
+}
+
+export interface WhiteLabelReportOptions {
+  brandName: string;
+  footerNote?: string;
+}
+
+/**
+ * Studio Pro White-Label HTML report export (custom brand/author, zero Nexus watermark).
+ */
+export function formatWhiteLabelHtml(
+  chat: ChatRecord,
+  activeMessages: readonly MessageNode[],
+  options: WhiteLabelReportOptions,
+): string {
+  const brand = options.brandName.trim() || "Client Report";
+  const footer = options.footerNote?.trim() ?? "";
+  const items = activeMessages
+    .map((m) => {
+      const roleLabel = m.role === "user" ? "Prompt" : `Response · ${escapeHtml(m.model ?? chat.modelId)}`;
+      const bg = m.role === "user" ? "#f8fafc" : "#ffffff";
+      return `<section style="background:${bg};border:1px solid #e2e8f0;border-radius:12px;padding:18px;margin-bottom:14px;">
+        <div style="font-size:11px;color:#64748b;margin-bottom:8px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;">${roleLabel}</div>
+        <pre style="white-space:pre-wrap;word-break:break-word;font-family:Inter,system-ui,sans-serif;font-size:14px;line-height:1.68;margin:0;color:#0f172a;">${escapeHtml(m.content)}</pre>
+      </section>`;
+    })
+    .join("\n");
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>${escapeHtml(chat.title)} — ${escapeHtml(brand)}</title>
+</head>
+<body style="background:#f1f5f9;color:#0f172a;font-family:Inter,system-ui,sans-serif;margin:0;padding:36px 16px;">
+  <main style="max-width:820px;margin:0 auto;">
+    <header style="margin-bottom:24px;border-bottom:2px solid #0f172a;padding-bottom:14px;display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;">
+      <div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:#475569;">${escapeHtml(brand)}</div>
+        <h1 style="margin:4px 0 0;font-size:24px;">${escapeHtml(chat.title)}</h1>
+      </div>
+      <div style="font-size:12px;color:#64748b;">${new Date(chat.updatedAt).toLocaleDateString("en-IN")}</div>
+    </header>
+    ${items}
+    ${footer ? `<footer style="margin-top:28px;border-top:1px solid #cbd5e1;padding-top:12px;font-size:11px;color:#64748b;">${escapeHtml(footer)}</footer>` : ""}
+  </main>
+</body>
+</html>`;
+}
+
+export function downloadWhiteLabelHtml(
+  chat: ChatRecord,
+  activeMessages: readonly MessageNode[],
+  options: WhiteLabelReportOptions,
+): void {
+  const html = formatWhiteLabelHtml(chat, activeMessages, options);
+  const name = `${sanitizeFilename(chat.title, "client_report")}-report.html`;
+  triggerFileDownload(new Blob([html], { type: "text/html;charset=utf-8" }), name);
+}
+
+/**
+ * Studio Pro Token-Spend & Audit CSV ledger export (formula-injection safe).
+ */
+export function formatTokenAuditCsv(
+  chats: readonly ChatRecord[],
+  messagesByChat: Record<string, Record<string, MessageNode>>,
+): string {
+  const headers = [
+    "Chat Title",
+    "Date (ISO)",
+    "Role",
+    "Model",
+    "Prompt Tokens",
+    "Thought Tokens",
+    "Output Tokens",
+    "Total Tokens",
+    "TTFT (ms)",
+    "TPS",
+    "Failover Count",
+    "Status",
+  ];
+  const rows: string[] = [headers.map((h) => escapeCsvCell(h)).join(",")];
+
+  for (const chat of chats) {
+    const msgs = Object.values(messagesByChat[chat.id] ?? {}).sort((a, b) => a.createdAt - b.createdAt);
+    for (const m of msgs) {
+      rows.push(
+        [
+          chat.title,
+          new Date(m.createdAt).toISOString(),
+          m.role,
+          m.model ?? chat.modelId,
+          m.usage?.promptTokens ?? 0,
+          m.usage?.thoughtTokens ?? 0,
+          m.usage?.outputTokens ?? 0,
+          m.usage?.totalTokens ?? 0,
+          m.usage?.ttftMs ?? "",
+          m.usage?.tokensPerSecond ?? "",
+          m.failoverHistory?.length ?? 0,
+          m.status,
+        ]
+          .map((cell) => escapeCsvCell(cell))
+          .join(","),
+      );
+    }
+  }
+  return `${rows.join("\n")}\n`;
+}
+
+export function downloadTokenAuditCsv(
+  chats: readonly ChatRecord[],
+  messagesByChat: Record<string, Record<string, MessageNode>>,
+): void {
+  const csv = formatTokenAuditCsv(chats, messagesByChat);
+  const dateTag = new Date().toISOString().slice(0, 10);
+  triggerFileDownload(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+    `nexus-token-audit-${dateTag}.csv`,
+  );
 }
 
 export function downloadChatJson(

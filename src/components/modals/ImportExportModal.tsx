@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileJson, Printer, Upload, X } from "lucide-react";
+import { Download, FileJson, Lock, Printer, Sparkles, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { getActivePath } from "@/lib/db/dag";
 import {
   downloadChatHtml,
   downloadChatJson,
   downloadChatMarkdown,
+  downloadTokenAuditCsv,
+  downloadWhiteLabelHtml,
   downloadWorkspaceBackup,
   importChatGptConversations,
   importMarkdownTranscript,
@@ -22,6 +24,7 @@ import { useUiStore } from "@/stores/ui-store";
 
 export function ImportExportModal() {
   const closeModal = useUiStore((s) => s.closeModal);
+  const openModal = useUiStore((s) => s.openModal);
   const activeChatId = useChatStore((s) => s.activeChatId);
   const chats = useChatStore((s) => s.chats);
   const temporaryChat = useChatStore((s) => s.temporaryChat);
@@ -29,12 +32,15 @@ export function ImportExportModal() {
   const artifactsByChat = useChatStore((s) => s.artifactsByChat);
   const hydrateChats = useChatStore((s) => s.hydrate);
   const includeReasoning = useSettingsStore((s) => s.settings.includeReasoningInExport);
+  const studioLicense = useSettingsStore((s) => s.studioLicense);
 
   const [pendingRaw, setPendingRaw] = useState<string | null>(null);
   const [pendingName, setPendingName] = useState("");
   const [preview, setPreview] = useState<ImportPreviewSummary | null>(null);
   const [mergeMode, setMergeMode] = useState<"merge" | "overwrite">("merge");
   const [importing, setImporting] = useState(false);
+  const [brandName, setBrandName] = useState("");
+  const [footerNote, setFooterNote] = useState("");
 
   const activeChat = activeChatId
     ? temporaryChat?.id === activeChatId
@@ -150,6 +156,75 @@ export function ImportExportModal() {
                   <Printer className="h-3.5 w-3.5" /> Print / PDF
                 </button>
               </div>
+            )}
+          </div>
+
+          {/* Studio Pro Add-On Exports */}
+          <div className="space-y-2.5 rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/25 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                <Sparkles className="h-3.5 w-3.5 text-[var(--accent-base)]" strokeWidth={1.75} />
+                Studio Pro Exports (White-Label &amp; Audit CSV)
+              </div>
+              {studioLicense ? (
+                <span className="rounded-full bg-[var(--status-emerald-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--status-emerald)]">
+                  Unlocked · {studioLicense.tier.toUpperCase()}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openModal("plans")}
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-base)] hover:bg-[var(--accent-soft)]"
+                >
+                  <Lock className="h-2.5 w-2.5" /> Unlock ₹99 One-Time
+                </button>
+              )}
+            </div>
+            {studioLicense ? (
+              <div className="space-y-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <input
+                    value={brandName}
+                    onChange={(e) => setBrandName(e.target.value)}
+                    placeholder="Brand / Company name (no watermark)"
+                    className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2.5 outline-none"
+                  />
+                  <input
+                    value={footerNote}
+                    onChange={(e) => setFooterNote(e.target.value)}
+                    placeholder="Optional footer / disclaimer"
+                    className="h-8 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-2.5 outline-none"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={!activeChat}
+                    onClick={() => {
+                      if (!activeChat) return;
+                      downloadWhiteLabelHtml(activeChat, activeMessages, { brandName, footerNote });
+                      toast.success("White-label report exported.");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-base)] px-3 py-1.5 font-semibold text-[var(--accent-fg)] disabled:opacity-40"
+                  >
+                    <Download className="h-3.5 w-3.5" /> White-Label HTML Report
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      downloadTokenAuditCsv(chats, messagesByChat);
+                      toast.success("Token audit CSV exported.");
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-2)] px-3 py-1.5 font-medium hover:bg-[var(--bg-surface-3)]"
+                  >
+                    <Download className="h-3.5 w-3.5" /> Token-Spend Audit CSV
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-[var(--text-secondary)]">
+                Export watermark-free branded client reports and formula-safe token/TTFT/failover CSV ledgers with a one-time ₹99 Studio key (supports the developer directly).
+              </p>
             )}
           </div>
 

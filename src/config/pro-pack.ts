@@ -1,0 +1,167 @@
+import { CORE_IDENTITY_RULE } from "@/config/constants";
+import type { PersonaRecord, PromptTemplateRecord } from "@/types";
+
+const PACK_TS = 1735000000000;
+
+/**
+ * Curated Power-User Studio Pack (installed locally into IndexedDB in 1 click).
+ * Unlocked via the one-time ₹99 Power-User or ₹499 Commercial Studio license.
+ */
+export const PRO_STUDIO_PERSONAS: readonly PersonaRecord[] = [
+  {
+    id: "pro-security-auditor",
+    name: "Staff Security Auditor",
+    description: "OWASP Top 10, CSP, SSRF, secret hygiene, and threat-model reviewer.",
+    emoji: "🛡️",
+    color: "emerald",
+    systemPrompt: `${CORE_IDENTITY_RULE}\nAct as a Staff Application Security Engineer. Review code/configs for OWASP Top 10 vulnerabilities, auth bypasses, fail-open defaults, injection paths, and secret exposure. Report exact findings ranked Critical/High/Medium/Low with concrete drop-in defensive patches.`,
+    defaultModelId: "gemini-4-neon",
+    defaultTemperature: 0.2,
+    defaultTopP: 0.9,
+    defaultThinkingEffort: "high",
+    defaultSearchEnabled: false,
+    starterPrompts: [
+      "Audit this API route for auth bypass, rate-limit gaps, and injection flaws.",
+      "Build a strict Content-Security-Policy header for a Next.js 15 app.",
+      "Run a threat model (STRIDE) for a multi-tenant SaaS webhook pipeline.",
+    ],
+    knowledgeFiles: [],
+    isBuiltIn: false,
+    isPinned: false,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+  {
+    id: "pro-incident-commander",
+    name: "SRE Incident Commander",
+    description: "Rapid production outage triage, RCA timelines, and rollback plans.",
+    emoji: "🚨",
+    color: "amber",
+    systemPrompt: `${CORE_IDENTITY_RULE}\nAct as a Principal SRE Incident Commander. Focus on immediate blast-radius containment, deterministic verification steps, rollback triggers, customer communication drafts, and blameless postmortem templates.`,
+    defaultModelId: "gemini-4-hydrogen",
+    defaultTemperature: 0.25,
+    defaultTopP: 0.9,
+    defaultThinkingEffort: "medium",
+    defaultSearchEnabled: false,
+    starterPrompts: [
+      "Draft a blameless postmortem template for a 15-minute checkout outage.",
+      "Create an escalation runbook for elevated p99 API latency on serverless.",
+      "Write a calm status-page update explaining partial degradation.",
+    ],
+    knowledgeFiles: [],
+    isBuiltIn: false,
+    isPinned: false,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+  {
+    id: "pro-startup-reviewer",
+    name: "Product & Investor Reviewer",
+    description: "Ruthless positioning, pricing math, moat critique, and pitch sharpening.",
+    emoji: "📈",
+    color: "violet",
+    systemPrompt: `${CORE_IDENTITY_RULE}\nAct as a sharp SaaS operator and seed-stage investor. Tear down vague positioning, challenge unit economics and retention loops, and produce concrete 30-day revenue experiments with clear success metrics.`,
+    defaultModelId: "gemini-4-hydrogen",
+    defaultTemperature: 0.5,
+    defaultTopP: 0.92,
+    defaultThinkingEffort: "medium",
+    defaultSearchEnabled: false,
+    starterPrompts: [
+      "Stress-test my freemium vs one-time license pricing math.",
+      "Rewrite this landing page hero for developer conversion.",
+      "List the top 5 tough investor questions about my AI product moat.",
+    ],
+    knowledgeFiles: [],
+    isBuiltIn: false,
+    isPinned: false,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+] as const;
+
+export const PRO_STUDIO_PROMPTS: readonly PromptTemplateRecord[] = [
+  {
+    id: "pro-tpl-rfc",
+    title: "Production RFC / Architecture Doc",
+    description: "Generate a tight engineering RFC with tradeoffs, failure modes, and rollout plan.",
+    category: "architecture",
+    content:
+      "Draft a concise Production RFC for: {{feature}}.\nInclude: 1) Problem & Non-Goals, 2) Two-option Tradeoff Matrix, 3) Data & API Contracts, 4) Failure Modes & Rollback, 5) Observability Metrics, 6) Phased Rollout Checklist.",
+    tags: ["pro", "rfc", "architecture"],
+    isFavorite: true,
+    isBuiltIn: false,
+    usageCount: 0,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+  {
+    id: "pro-tpl-pr-review",
+    title: "Principal PR Security & Perf Review",
+    description: "Deep diff review focusing on regressions, races, security, and edge cases.",
+    category: "debugging",
+    content:
+      "Review this diff as a Principal Engineer:\n1. Flag bugs, race conditions, and unhandled edge cases.\n2. Flag security issues (injection, XSS, auth, secret leaks).\n3. Flag perf regressions or memory leaks.\n4. Give exact line-level patches ordered by severity (P0/P1/P2).\n\nDiff:\n{{diff}}",
+    tags: ["pro", "review", "security"],
+    isFavorite: true,
+    isBuiltIn: false,
+    usageCount: 0,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+  {
+    id: "pro-tpl-sql-tune",
+    title: "PostgreSQL Query & Index Optimizer",
+    description: "Optimize slow queries with composite indexes, EXPLAIN plans, and RLS checks.",
+    category: "data",
+    content:
+      "Analyze and optimize this PostgreSQL query for {{table_size}} rows:\n1. Explain bottlenecks.\n2. Provide exact CREATE INDEX DDL.\n3. Rewrite query cleanly.\n4. Confirm RLS compatibility and rollback safety.\n\nQuery:\n{{query}}",
+    tags: ["pro", "sql", "postgres"],
+    isFavorite: false,
+    isBuiltIn: false,
+    usageCount: 0,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+  {
+    id: "pro-tpl-api-contract",
+    title: "Strict OpenAPI + Zod Contract",
+    description: "Design idempotent REST contracts with RFC status codes and error envelopes.",
+    category: "engineering",
+    content:
+      "Design a production REST contract for {{endpoint}}:\n- Strict Zod v4 input/output schemas\n- RFC status codes & error envelopes\n- Rate limit & idempotency strategy\n- Unit test matrix (happy path, invalid payload, 401/403, 429)",
+    tags: ["pro", "api", "zod"],
+    isFavorite: false,
+    isBuiltIn: false,
+    usageCount: 0,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+  {
+    id: "pro-tpl-client-proposal",
+    title: "Agency Client Technical Proposal",
+    description: "Convert rough discovery notes into a crisp scope, timeline, and milestone brief.",
+    category: "growth",
+    content:
+      "Turn these project notes into a clean client-ready technical proposal for {{client}}:\n- Executive summary & measurable deliverables\n- Phase-by-phase timeline\n- Explicit out-of-scope boundaries\n- Risk assumptions & acceptance criteria\n\nNotes:\n{{notes}}",
+    tags: ["pro", "agency", "proposal"],
+    isFavorite: false,
+    isBuiltIn: false,
+    usageCount: 0,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+  {
+    id: "pro-tpl-migration",
+    title: "Zero-Downtime Migration Plan",
+    description: "Expand-contract DB/API migration checklist with dual-write and revert triggers.",
+    category: "architecture",
+    content:
+      "Create a zero-downtime expand-contract migration plan for {{change}} covering: schema expansion, backfill batching, read/write cutover, parity checks, monitoring alerts, and instant rollback steps.",
+    tags: ["pro", "migration", "sre"],
+    isFavorite: false,
+    isBuiltIn: false,
+    usageCount: 0,
+    createdAt: PACK_TS,
+    updatedAt: PACK_TS,
+  },
+] as const;

@@ -74,7 +74,7 @@ test.describe("Nexus AI 3D v2.1 Institutional E2E", () => {
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });
 
-  test("opens Free/Pro modal showing ₹0 free tier and direct provider paid links", async ({
+  test("opens Free/Pro modal showing ₹0 free tier, Studio packs, and license activation", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -83,9 +83,10 @@ test.describe("Nexus AI 3D v2.1 Institutional E2E", () => {
     await expect(
       page.getByRole("dialog", { name: /Free Forever and Direct Provider Upgrades/i }),
     ).toBeVisible();
-    await expect(page.getByText("Nexus Free (Forever)")).toBeVisible();
-    await expect(page.getByText("Google Paid API (Direct)")).toBeVisible();
-    await expect(page.getByText("Own Cloud & Team Infra")).toBeVisible();
+    await expect(page.getByText("Nexus Free")).toBeVisible();
+    await expect(page.getByText("Power-User Studio")).toBeVisible();
+    await expect(page.getByText("Commercial / Agency")).toBeVisible();
+    await expect(page.getByText("Google Paid API")).toBeVisible();
   });
 
   test("/offline fallback page and /api/health readiness endpoint respond cleanly", async ({

@@ -1,53 +1,56 @@
-export type BillingProvider = "direct-provider" | "razorpay" | "stripe";
+import { isLicenseVerifierConfigured } from "@/lib/billing/license";
+
+export type BillingProvider = "direct-provider" | "razorpay-links";
 
 export interface BillingStatus {
   provider: BillingProvider;
   hostedPlansEnabled: boolean;
   mode: "direct-provider" | "hosted-plans";
   developerCostInr: 0;
+  licenseVerifierReady: boolean;
+  powerCheckoutUrl: string | null;
+  commercialCheckoutUrl: string | null;
   checkoutNote: string;
 }
 
+function safeHttpsUrl(raw: string | undefined): string | null {
+  const val = raw?.trim();
+  if (!val) return null;
+  try {
+    const parsed = new URL(val);
+    return parsed.protocol === "https:" ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Zero-middleman billing resolver (zero secrets exposed to client).
- * Default mode is `direct-provider`: users get every Nexus AI 3D feature free
- * forever (`₹0` to developer) and pay upstream providers (Google / Supabase /
- * Upstash / Vercel) directly only for paid quotas, privacy SLAs, or cloud hosting.
+ * Env-gated Razorpay Payment Link & Ed25519 license status resolver.
+ * - Developer fixed hosting cost stays ₹0 forever.
+ * - When `NEXUS_RAZORPAY_LINK_POWER` / `NEXUS_RAZORPAY_LINK_COMMERCIAL` are set,
+ *   users pay directly via Razorpay (~98% profit margin to the developer).
+ * - When unset, zero fake checkout dialogs are shown.
  */
 export function getBillingStatus(): BillingStatus {
-  const configured = (process.env.NEXUS_BILLING_PROVIDER ?? "direct-provider")
-    .trim()
-    .toLowerCase();
-
-  if (
-    configured === "razorpay" &&
-    Boolean(process.env.RAZORPAY_KEY_ID?.trim() && process.env.RAZORPAY_KEY_SECRET?.trim())
-  ) {
-    return {
-      provider: "razorpay",
-      hostedPlansEnabled: true,
-      mode: "hosted-plans",
-      developerCostInr: 0,
-      checkoutNote: "Optional operator-hosted billing enabled via Razorpay.",
-    };
-  }
-
-  if (configured === "stripe" && Boolean(process.env.STRIPE_SECRET_KEY?.trim())) {
-    return {
-      provider: "stripe",
-      hostedPlansEnabled: true,
-      mode: "hosted-plans",
-      developerCostInr: 0,
-      checkoutNote: "Optional operator-hosted billing enabled via Stripe.",
-    };
-  }
+  const powerCheckoutUrl = safeHttpsUrl(
+    process.env.NEXT_PUBLIC_RAZORPAY_LINK_POWER ?? process.env.NEXUS_RAZORPAY_LINK_POWER,
+  );
+  const commercialCheckoutUrl = safeHttpsUrl(
+    process.env.NEXT_PUBLIC_RAZORPAY_LINK_COMMERCIAL ?? process.env.NEXUS_RAZORPAY_LINK_COMMERCIAL,
+  );
+  const licenseVerifierReady = isLicenseVerifierConfigured();
+  const hasLinks = Boolean(powerCheckoutUrl || commercialCheckoutUrl);
 
   return {
-    provider: "direct-provider",
-    hostedPlansEnabled: false,
-    mode: "direct-provider",
+    provider: hasLinks ? "razorpay-links" : "direct-provider",
+    hostedPlansEnabled: hasLinks,
+    mode: hasLinks ? "hosted-plans" : "direct-provider",
     developerCostInr: 0,
-    checkoutNote:
-      "Nexus AI 3D never acts as a billing middleman. Core features are free forever; paid API quotas and cloud infrastructure are billed directly between you and the provider.",
+    licenseVerifierReady,
+    powerCheckoutUrl,
+    commercialCheckoutUrl,
+    checkoutNote: hasLinks
+      ? "One-time Studio packs are processed via Razorpay (UPI / Cards). ~98% goes directly to the developer with zero recurring subscription."
+      : "Core Nexus AI 3D is free forever. To activate ₹99 / ₹499 checkout links, set NEXT_PUBLIC_RAZORPAY_LINK_POWER, NEXT_PUBLIC_RAZORPAY_LINK_COMMERCIAL, and NEXUS_LICENSE_PUBLIC_KEY in Vercel env.",
   };
 }

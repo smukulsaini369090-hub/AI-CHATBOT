@@ -1,4 +1,8 @@
-export type PlanTierId = "free-byok" | "google-paid-direct" | "cloud-infra-direct";
+export type PlanTierId =
+  | "free-byok"
+  | "studio-power"
+  | "studio-commercial"
+  | "google-paid-direct";
 
 export interface ProviderBillingLink {
   label: string;
@@ -7,12 +11,12 @@ export interface ProviderBillingLink {
 }
 
 export interface PlanEntitlements {
-  developerFeeInr: 0;
+  developerProfit: boolean;
   directProviderBilling: boolean;
-  highQuotaCarbonNeon: boolean;
-  zeroTrainingGuarantee: boolean;
-  cloudSyncReady: boolean;
-  distributedRateLimits: boolean;
+  whiteLabelExport: boolean;
+  tokenAuditCsv: boolean;
+  proStudioPack: boolean;
+  commercialRights: boolean;
   maxByokKeys: number;
 }
 
@@ -21,6 +25,7 @@ export interface PlanDefinition {
   name: string;
   payerLabel: string;
   priceDisplay: string;
+  cadence: string;
   tagline: string;
   highlighted?: boolean;
   badge: string;
@@ -30,127 +35,132 @@ export interface PlanDefinition {
 }
 
 /**
- * Zero-Middleman Dual-Tier Architecture:
- * - Developer cost: strictly ₹0 forever. Every feature Nexus AI 3D can provide
- *   without paying an upstream vendor is 100% unlocked free forever.
- * - Direct-Provider Paid Tiers: Capabilities that inherently require paid API
- *   quotas, privacy SLAs, or cloud databases are unlocked by paying the company
- *   (Google / Supabase / Upstash / Vercel) directly — zero commission, zero
- *   developer middleman billing.
+ * Hybrid Zero-Cost Revenue Architecture (TypingMind / Obsidian Catalyst Model):
+ * 1) Free Forever (`₹0`) — Complete core workspace + BYOK free-tier Gemini keys.
+ * 2) Minimal One-Time Studio Add-Ons (`₹99` / `₹499` one-time) — Pure local Pro
+ *    utilities (~98% profit margin directly to the developer, ₹0 server cost!).
+ * 3) Direct Provider Paid (`Google AI Studio / Supabase / Upstash`) — User pays
+ *    the upstream vendor directly for paid quotas, privacy terms, or cloud infra.
  */
 export const NEXUS_PLANS: readonly PlanDefinition[] = [
   {
     id: "free-byok",
-    name: "Nexus Free (Forever)",
-    payerLabel: "₹0 to developer • ₹0 to Google (Free Tier)",
+    name: "Nexus Free",
+    payerLabel: "₹0 to developer • Free Gemini key works",
     priceDisplay: "₹0",
-    tagline:
-      "Every Nexus AI 3D feature unlocked completely free using Google AI Studio's free-tier API keys.",
-    badge: "Unlocked Free",
+    cadence: "forever",
+    tagline: "Every core Nexus AI 3D feature unlocked completely free with zero ads or tracking.",
+    badge: "Free Forever",
     features: [
-      "Full Next.js workspace, OKLCH themes, Command Palette (Cmd+K) & offline PWA",
-      "Active Gemini 4 Hydrogen, 3.8 Flash & 3.5 Flash-Lite (Google free-tier quota)",
-      "Encrypted multi-key AES-GCM vault (up to 20 keys) with automatic 429 rotation",
+      "All active Gemini 4 Hydrogen, 3.8 Flash & 3.5 Flash-Lite models",
+      "Encrypted multi-key AES-GCM vault (up to 20 keys) + auto 429 rotation",
       "DeepThink reasoning traces + Google Search grounding citations",
-      "Sandboxed Live Interactive Artifacts (HTML / React / SVG / Mermaid / CSV)",
-      "Unlimited local chats, DAG branching, Gems, Memory Vault, Voice STT/TTS & exports",
-      "Pre-flight PII redaction guard + strict zero-tracker local-first privacy",
+      "Sandboxed Live Artifacts (HTML / React / SVG / Mermaid / CSV)",
+      "Unlimited local chats, DAG branching, Gems, Memory, Voice & offline PWA",
+      "Standard Markdown, HTML, JSON & workspace backup exports",
     ],
     billingLinks: [
       {
         label: "Get Free Gemini API Key",
         url: "https://aistudio.google.com/app/api-keys",
-        summary: "Free-tier key directly from Google AI Studio.",
+        summary: "Official free-tier API key from Google AI Studio.",
       },
     ],
     entitlements: {
-      developerFeeInr: 0,
+      developerProfit: false,
       directProviderBilling: false,
-      highQuotaCarbonNeon: false,
-      zeroTrainingGuarantee: false,
-      cloudSyncReady: false,
-      distributedRateLimits: false,
+      whiteLabelExport: false,
+      tokenAuditCsv: false,
+      proStudioPack: false,
+      commercialRights: false,
+      maxByokKeys: 20,
+    },
+  },
+  {
+    id: "studio-power",
+    name: "Power-User Studio",
+    payerLabel: "One-time fee → supports the developer",
+    priceDisplay: "₹99",
+    cadence: "one-time ($2)",
+    tagline: "Lightweight one-time local productivity & reporting pack — zero monthly subscription.",
+    highlighted: true,
+    badge: "Developer Profit",
+    features: [
+      "White-label Branded HTML / PDF report export (custom author/brand, watermark removed)",
+      "Token-Spend & Audit CSV ledger export (per-turn tokens, TTFT, TPS, failovers)",
+      "1-Click Pro Engineering Pack (3 specialist Gems + 6 institutional RFC/PR/SQL prompts)",
+      "Signed Ed25519 offline-ready license key tied to your email",
+      "Zero recurring fees — pay once, keep your local Studio features forever",
+    ],
+    billingLinks: [],
+    entitlements: {
+      developerProfit: true,
+      directProviderBilling: false,
+      whiteLabelExport: true,
+      tokenAuditCsv: true,
+      proStudioPack: true,
+      commercialRights: false,
+      maxByokKeys: 20,
+    },
+  },
+  {
+    id: "studio-commercial",
+    name: "Commercial / Agency",
+    payerLabel: "One-time license → supports the developer",
+    priceDisplay: "₹499",
+    cadence: "one-time ($9)",
+    tagline: "For freelancers, agencies, and teams delivering branded AI research & audits to clients.",
+    badge: "Commercial License",
+    features: [
+      "Everything in Power-User Studio (white-label export, CSV audit, Pro Pack)",
+      "Commercial rights for client deliverables & branded client reports",
+      "Custom organization header & disclaimer footer on exported HTML/PDF dossiers",
+      "Ready-to-deploy Supabase RLS schema + Tauri/Capacitor packaging configs",
+    ],
+    billingLinks: [],
+    entitlements: {
+      developerProfit: true,
+      directProviderBilling: false,
+      whiteLabelExport: true,
+      tokenAuditCsv: true,
+      proStudioPack: true,
+      commercialRights: true,
       maxByokKeys: 20,
     },
   },
   {
     id: "google-paid-direct",
-    name: "Google Paid API (Direct)",
+    name: "Google Paid API",
     payerLabel: "Pay Google directly • ₹0 to developer",
-    priceDisplay: "Pay-as-you-go",
-    tagline:
-      "Unlocks Google's paid-only API guarantees, frontier quotas, and higher rate limits directly on your own Google account.",
-    highlighted: true,
+    priceDisplay: "Usage",
+    cadence: "direct",
+    tagline: "Need high Carbon/Neon quotas or zero data-training? Upgrade your own key directly with Google.",
     badge: "Pay Google Direct",
     features: [
-      "Everything in Nexus Free (zero extra charge from Nexus AI 3D)",
-      "High-volume Gemini 4 Carbon & Gemini 4 Neon quotas without free-tier 429 walls",
-      "Zero data-training privacy guarantee under Google Paid API terms",
-      "Heavy multimodal bursts (large PDFs, audio, multi-image Vision & long context)",
-      "High-volume Live Google Search Grounding & Deep Research workflows",
-      "Full direct billing visibility, spend caps & invoices inside your Google Cloud console",
+      "Higher RPM/TPM limits for Gemini 4 Carbon & Gemini 4 Neon",
+      "Zero data-training guarantee under Google Paid API terms",
+      "Heavy multimodal PDF/audio bursts & high-volume Live Web Search",
+      "Optional self-owned Supabase / Upstash / Vercel cloud scaling",
     ],
     billingLinks: [
       {
-        label: "Enable Billing on Google AI Studio",
+        label: "Google AI Studio Billing",
         url: "https://aistudio.google.com/app/billing",
-        summary: "Upgrade your own API project directly with Google.",
+        summary: "Enable paid billing directly on your Google project.",
       },
       {
-        label: "View Official Gemini Pricing",
+        label: "Official Gemini Pricing",
         url: "https://ai.google.dev/gemini-api/docs/pricing",
-        summary: "Transparent token rates published by Google.",
+        summary: "Official per-token pricing published by Google.",
       },
     ],
     entitlements: {
-      developerFeeInr: 0,
+      developerProfit: false,
       directProviderBilling: true,
-      highQuotaCarbonNeon: true,
-      zeroTrainingGuarantee: true,
-      cloudSyncReady: false,
-      distributedRateLimits: false,
-      maxByokKeys: 20,
-    },
-  },
-  {
-    id: "cloud-infra-direct",
-    name: "Own Cloud & Team Infra",
-    payerLabel: "Pay vendor directly (free tiers first) • ₹0 to developer",
-    priceDisplay: "Free → Usage",
-    tagline:
-      "Self-host private team instances, encrypted cross-device DB sync, and global Redis rate limits on your own vendor accounts.",
-    badge: "Self-Owned",
-    features: [
-      "Cross-device RLS-isolated PostgreSQL sync using your own Supabase project",
-      "Distributed serverless rate limits using your own Upstash Redis REST database",
-      "Private passcode-gated or custom-domain hosting on your own Vercel / Docker host",
-      "Desktop (Tauri v2) & Mobile (Capacitor) packaging scaffolds ready out-of-the-box",
-      "Zero vendor lock-in: full SQL schema, .env.example & JSON/Markdown export included",
-    ],
-    billingLinks: [
-      {
-        label: "Supabase Plans (Free + Pro)",
-        url: "https://supabase.com/pricing",
-        summary: "Optional Postgres sync & Auth backed by supabase/schema.sql.",
-      },
-      {
-        label: "Upstash Redis Pricing",
-        url: "https://upstash.com/pricing",
-        summary: "Optional distributed rate limiting (500k cmds/mo free).",
-      },
-      {
-        label: "Vercel Hosting Plans",
-        url: "https://vercel.com/pricing",
-        summary: "Optional private or team deployment hosting.",
-      },
-    ],
-    entitlements: {
-      developerFeeInr: 0,
-      directProviderBilling: true,
-      highQuotaCarbonNeon: true,
-      zeroTrainingGuarantee: true,
-      cloudSyncReady: true,
-      distributedRateLimits: true,
+      whiteLabelExport: false,
+      tokenAuditCsv: false,
+      proStudioPack: false,
+      commercialRights: false,
       maxByokKeys: 20,
     },
   },

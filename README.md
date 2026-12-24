@@ -9,8 +9,9 @@ Engineered by **Mukul Saini**, powered by the **Google Gemini API**.
 ## Business & Zero-Cost Model
 
 - **Developer Cost: ₹0 / $0 mandatory spend.** Runs out-of-the-box on Vercel Hobby Free Tier, GitHub Actions Free Tier, IndexedDB local storage, and user-supplied Gemini API keys.
-- **Nexus Free (Forever — ₹0):** Every Nexus AI 3D feature unlocked free forever using Google AI Studio's free-tier API keys (up to 20 keys rotated in the encrypted AES-GCM vault).
-- **Direct Provider Premium Unlocks (`₹0` to developer):** Users who want high-quota Gemini 4 Carbon/Neon, zero data-training privacy terms, heavy multimodal/search bursts, or cross-device Supabase/Upstash/Vercel cloud sync pay **the vendor directly** — zero middleman billing or reseller markup.
+- **Nexus Free (Forever — ₹0):** Every core Nexus AI 3D feature unlocked free forever using Google AI Studio's free-tier API keys (up to 20 keys rotated in the encrypted AES-GCM vault).
+- **Minimal One-Time Studio Packs (`₹99` / `₹499` → ~98% Developer Profit):** Pure local add-ons (White-Label Branded HTML reports, Token-Spend Audit CSV ledger, 3 Specialist Gems + 6 institutional RFC/PR/SQL prompts, commercial deliverable rights) unlocked via **Ed25519-signed license keys** (`/api/license/verify`, `scripts/mint-license.mjs`, see [MONETIZATION.md](MONETIZATION.md)).
+- **Direct Provider Paid Unlocks (`₹0` to developer):** Heavy Gemini 4 Carbon/Neon quotas, zero data-training privacy terms, and optional Supabase/Upstash/Vercel cloud scaling are billed directly between user and vendor.
 
 ---
 

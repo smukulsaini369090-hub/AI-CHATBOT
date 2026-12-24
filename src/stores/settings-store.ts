@@ -136,6 +136,37 @@ export function buildApiAuthHeaders(singleOverrideKey?: string): Record<string, 
   return headers;
 }
 
+export interface StudioLicenseState {
+  tier: "power" | "commercial";
+  email: string;
+  licenseId: string;
+  issuedAt: string;
+  licenseKey: string;
+}
+
+const STUDIO_LICENSE_STORAGE_KEY = "nexus.studio.license.v1";
+
+function loadStoredStudioLicense(): StudioLicenseState | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(STUDIO_LICENSE_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StudioLicenseState>;
+    if (
+      (parsed.tier === "power" || parsed.tier === "commercial") &&
+      typeof parsed.email === "string" &&
+      typeof parsed.licenseId === "string" &&
+      typeof parsed.issuedAt === "string" &&
+      typeof parsed.licenseKey === "string"
+    ) {
+      return parsed as StudioLicenseState;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 interface SettingsState {
   settings: AppSettings;
   hydrated: boolean;
@@ -147,6 +178,11 @@ interface SettingsState {
   cloudSyncEnabled: boolean;
   billingMode: "direct-provider" | "hosted-plans";
   billingNote: string;
+  licenseVerifierReady: boolean;
+  powerCheckoutUrl: string | null;
+  commercialCheckoutUrl: string | null;
+  studioLicense: StudioLicenseState | null;
+  verifyingLicense: boolean;
 
   /** Full decrypted pool kept strictly in RAM; never exposed in exports/logs. */
   byokEntries: VaultKeySecret[];
@@ -191,6 +227,8 @@ interface SettingsState {
   setAccessCode: (code: string) => void;
   refreshHealthStatus: () => Promise<void>;
   syncModelsFromApi: (force?: boolean) => Promise<ModelSyncResult | null>;
+  activateStudioLicense: (licenseKey: string) => Promise<{ ok: boolean; tier?: "power" | "commercial"; error?: string }>;
+  clearStudioLicense: () => void;
 }
 
 function syncDerivedKeyState(entries: VaultKeySecret[]) {
@@ -214,6 +252,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   cloudSyncEnabled: false,
   billingMode: "direct-provider",
   billingNote: "",
+  licenseVerifierReady: false,
+  powerCheckoutUrl: null,
+  commercialCheckoutUrl: null,
+  studioLicense: null,
+  verifyingLicense: false,
 
   byokEntries: [],
   byokKeysMeta: [],
@@ -271,6 +314,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({
       settings: merged,
       hydrated: true,
+      studioLicense: loadStoredStudioLicense(),
       ...derived,
     });
 
@@ -506,6 +550,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         cloudSyncEnabled?: boolean;
         billingMode?: "direct-provider" | "hosted-plans";
         billingNote?: string;
+        licenseVerifierReady?: boolean;
+        powerCheckoutUrl?: string | null;
+        commercialCheckoutUrl?: string | null;
       };
       set({
         serverKeyConfigured: Boolean(data.serverKeyConfigured),
@@ -515,6 +562,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         cloudSyncEnabled: Boolean(data.cloudSyncEnabled),
         billingMode: data.billingMode ?? "direct-provider",
         billingNote: data.billingNote ?? "",
+        licenseVerifierReady: Boolean(data.licenseVerifierReady),
+        powerCheckoutUrl: data.powerCheckoutUrl ?? null,
+        commercialCheckoutUrl: data.commercialCheckoutUrl ?? null,
       });
     } catch {
       // Offline or unreachable
@@ -559,5 +609,58 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     } finally {
       set({ syncingModels: false });
     }
+  },
+
+  activateStudioLicense: async (licenseKey) => {
+    const trimmed = licenseKey.trim();
+    if (!trimmed) {
+      return { ok: false, error: "Paste your NXPRO license key first." };
+    }
+    set({ verifyingLicense: true });
+    try {
+      const res = await fetch("/api/license/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ licenseKey: trimmed }),
+      });
+      const data = (await res.json()) as {
+        valid?: boolean;
+        tier?: "power" | "commercial";
+        email?: string;
+        licenseId?: string;
+        issuedAt?: string;
+        error?: { message?: string };
+      };
+      if (!res.ok || !data.valid || !data.tier || !data.email || !data.licenseId || !data.issuedAt) {
+        return { ok: false, error: data.error?.message ?? "License key could not be verified." };
+      }
+      const next: StudioLicenseState = {
+        tier: data.tier,
+        email: data.email,
+        licenseId: data.licenseId,
+        issuedAt: data.issuedAt,
+        licenseKey: trimmed,
+      };
+      try {
+        localStorage.setItem(STUDIO_LICENSE_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Session-only fallback
+      }
+      set({ studioLicense: next });
+      return { ok: true, tier: data.tier };
+    } catch {
+      return { ok: false, error: "Network unreachable while verifying license." };
+    } finally {
+      set({ verifyingLicense: false });
+    }
+  },
+
+  clearStudioLicense: () => {
+    try {
+      localStorage.removeItem(STUDIO_LICENSE_STORAGE_KEY);
+    } catch {
+      // Ignore storage error
+    }
+    set({ studioLicense: null });
   },
 }));

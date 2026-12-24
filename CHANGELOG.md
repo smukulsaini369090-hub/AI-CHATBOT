@@ -16,7 +16,8 @@
 ### Zero-Cost Distributed Adapters, Freemium & Cross-Platform
 - Added zero-dependency Upstash Redis REST rate-limit adapter with automatic in-memory fallback.
 - Added opt-in Supabase/Postgres Cloud Sync adapter contract + strict RLS `supabase/schema.sql`.
-- Added **zero-middleman Free vs. Direct Provider Paid** model (`Nexus Free (Forever)`, `Google Paid API (Direct)`, `Own Cloud & Team Infra`) with official Google / Supabase / Upstash / Vercel billing links and `FREE`/`PAID` model badges — zero developer fee or reseller checkout.
+- Added **minimal one-time Studio packs** (`Power-User Studio` ₹99 / `Commercial / Agency` ₹499, ~98% developer margin, ₹0 fixed cost) with offline-ready **Ed25519 license verification** (`/api/license/verify`, `scripts/mint-license.mjs`), **White-Label Branded HTML Export**, **formula-safe Token-Spend Audit CSV**, **Pro Engineering Pack** (3 specialist Gems + 6 RFC/PR/SQL prompts), and setup guide (`MONETIZATION.md`).
+- Added **zero-middleman Free vs. Direct Provider Paid** model (`Nexus Free` ₹0 forever, `Google Paid API` direct links, and `FREE`/`PAID` model badges).
 - Added production-only Service Worker (`public/sw.js`), `/offline` fallback route, `src-tauri/tauri.conf.json`, and `capacitor.config.ts`.
 
 ## v2.0.0 — Complete Zero-Scratch Rebirth (2026-12-24)
