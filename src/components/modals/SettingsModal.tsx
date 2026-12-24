@@ -62,7 +62,7 @@ export function SettingsModal() {
   const handleSaveKey = async () => {
     const trimmed = keyInput.trim();
     if (!isPlausibleGeminiApiKey(trimmed)) {
-      toast.error("Please enter a valid Gemini API key format.");
+      toast.error("Key must be 10–512 characters with no spaces or line breaks.");
       return;
     }
     const res = await savePersonalApiKey(trimmed);
@@ -438,7 +438,7 @@ export function SettingsModal() {
                         type={showKey ? "text" : "password"}
                         value={keyInput}
                         onChange={(e) => setKeyInput(e.target.value)}
-                        placeholder="AIza..."
+                        placeholder="Paste your Gemini API key (AIza... / AQ....)"
                         className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] pr-9 pl-3 font-mono outline-none focus:border-[var(--accent-border)]"
                       />
                       <button

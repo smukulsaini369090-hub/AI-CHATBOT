@@ -98,6 +98,7 @@ export function checkRateLimit(clientKey: string): RateLimitResult {
 /* ────────────────── SECRET-REDACTING STRUCTURED LOGGER ────────────────── */
 const SECRET_PATTERNS: RegExp[] = [
   /AIza[0-9A-Za-z_-]{20,}/g,
+  /AQ\.[0-9A-Za-z._-]{20,}/g,
   /sk-[0-9A-Za-z_-]{20,}/g,
   /Bearer\s+[0-9A-Za-z._-]+/gi,
   /(api[_-]?key|token|secret|password|authorization)["']?\s*[:=]\s*["']?[^\s"',}]+/gi,

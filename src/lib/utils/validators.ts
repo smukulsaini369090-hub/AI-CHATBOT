@@ -218,10 +218,18 @@ export function escapeCsvCell(value: unknown): string {
   return `"${escaped}"`;
 }
 
-/** Lightweight format sanity check for Gemini API keys (never logs key content). */
+/**
+ * Lightweight header-safe sanity check for any Gemini API key format
+ * (supports legacy AIza..., newer AQ...., OAuth/vertex-style dots/colons, etc.).
+ * Blocks whitespace and control characters; Google's API performs authoritative validation.
+ */
 export function isPlausibleGeminiApiKey(key: string): boolean {
   const trimmed = key.trim();
-  return trimmed.length >= 20 && trimmed.length <= 256 && /^[a-zA-Z0-9_-]+$/.test(trimmed);
+  return (
+    trimmed.length >= 10 &&
+    trimmed.length <= 512 &&
+    /^[a-zA-Z0-9._:=+/-]+$/.test(trimmed)
+  );
 }
 
 /** Safely mask any secret value as XXXX...YYYY for diagnostics/UI. */

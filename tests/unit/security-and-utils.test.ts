@@ -8,11 +8,20 @@ import { estimateTokens } from "@/lib/utils/tokens";
 import {
   chatApiRequestSchema,
   escapeCsvCell,
+  isPlausibleGeminiApiKey,
   sanitizeFilename,
   sanitizeUrl,
 } from "@/lib/utils/validators";
 
 describe("Security & validators", () => {
+  it("accepts all header-safe Gemini API key formats and rejects whitespace/control chars", () => {
+    expect(isPlausibleGeminiApiKey("legacy-style_key-0123456789")).toBe(true);
+    expect(isPlausibleGeminiApiKey("AQ.sampleDotFormatKey_0123456789abcdef")).toBe(true);
+    expect(isPlausibleGeminiApiKey("custom:token+with/slashes=123456")).toBe(true);
+    expect(isPlausibleGeminiApiKey("short")).toBe(false);
+    expect(isPlausibleGeminiApiKey("key with spaces 1234567890")).toBe(false);
+    expect(isPlausibleGeminiApiKey("bad\r\ninjected-header-12345")).toBe(false);
+  });
   it("blocks dangerous URL schemes", () => {
     expect(sanitizeUrl("javascript:alert(1)")).toBeNull();
     expect(sanitizeUrl("data:text/html,<script>x</script>")).toBeNull();

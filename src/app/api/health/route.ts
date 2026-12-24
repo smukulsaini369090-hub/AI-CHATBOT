@@ -58,31 +58,42 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const startedAt = Date.now();
-  try {
-    const ai = createGeminiClient(resolvedKey.key);
-    const result = await ai.models.generateContent({
-      model: "gemini-2.5-flash-lite",
-      contents: "Reply with the single word: OK",
-      config: {
-        maxOutputTokens: 8,
-        temperature: 0,
-        abortSignal: AbortSignal.timeout(12_000),
-      },
-    });
-    const latencyMs = Date.now() - startedAt;
-    return Response.json(
-      {
-        status: "ok",
-        keySource: resolvedKey.source,
-        model: "gemini-2.5-flash-lite",
-        latencyMs,
-        sample: (result.text ?? "OK").trim().slice(0, 16),
-        requestId,
-      },
-      { headers: { "Cache-Control": "no-store" } },
-    );
-  } catch (err) {
-    const classified = classifyGeminiError(err);
-    return createErrorResponse(classified.statusCode, classified.code, classified.userMessage, requestId);
+  const testModels = ["gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-flash-latest"];
+  const ai = createGeminiClient(resolvedKey.key);
+  let lastErr: unknown;
+
+  for (const model of testModels) {
+    try {
+      const result = await ai.models.generateContent({
+        model,
+        contents: "Reply with the single word: OK",
+        config: {
+          maxOutputTokens: 8,
+          temperature: 0,
+          abortSignal: AbortSignal.timeout(12_000),
+        },
+      });
+      const latencyMs = Date.now() - startedAt;
+      return Response.json(
+        {
+          status: "ok",
+          keySource: resolvedKey.source,
+          model,
+          latencyMs,
+          sample: (result.text ?? "OK").trim().slice(0, 16),
+          requestId,
+        },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    } catch (err) {
+      lastErr = err;
+      const classified = classifyGeminiError(err);
+      if (!classified.retryable) {
+        return createErrorResponse(classified.statusCode, classified.code, classified.userMessage, requestId);
+      }
+    }
   }
+
+  const classified = classifyGeminiError(lastErr);
+  return createErrorResponse(classified.statusCode, classified.code, classified.userMessage, requestId);
 }

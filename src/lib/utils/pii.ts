@@ -15,7 +15,7 @@ const PII_RULES: readonly PiiRule[] = [
   {
     type: "api_key",
     label: "API Key / Token",
-    regex: /\b(?:AIza[0-9A-Za-z_-]{20,}|sk-[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}|xoxb-[0-9A-Za-z-]{20,})\b/g,
+    regex: /\b(?:AIza[0-9A-Za-z_-]{20,}|AQ\.[0-9A-Za-z._-]{20,}|sk-[0-9A-Za-z_-]{20,}|ghp_[0-9A-Za-z]{20,}|xoxb-[0-9A-Za-z-]{20,})\b/g,
     replacement: "[REDACTED_API_KEY]",
   },
   {
