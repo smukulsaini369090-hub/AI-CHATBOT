@@ -1,19 +1,47 @@
-# Environment & Streamlit Secrets
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Next.js Build & Caches
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & Secrets (NEVER COMMIT)
 .env
 .env.*
 !.env.example
-.streamlit/secrets.toml
 *.key
 *.pem
+*.p12
+*.pfx
+.vercel/
 
-# Python Virtualenvs & Caches
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-*.egg-info/
+# Testing & Diagnostics
+playwright-report/
+test-results/
+blob-report/
 
-# OS Artifacts
+# Docker / Local Data
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS Artifacts
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
 .DS_Store
 Thumbs.db
-*.log
+desktop.ini
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/

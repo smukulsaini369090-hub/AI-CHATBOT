@@ -1,33 +1,26 @@
-# AI-CHATBOT
+# Nexus AI 3D
 
-> Multimodal Streamlit conversational AI workspace (Nexus AI 3D) powered by the official google-genai SDK with real-time streaming and automatic Gemini model failover. Supports custom personas, English/Hinglish/Hindi responses, Google Search grounding, and image/code file analysis.
+> Local-first multimodal AI workspace built with Next.js 15, React 19, strict TypeScript 5.9, Tailwind CSS v4 (OKLCH), Dexie.js (IndexedDB), and the official `@google/genai` SDK. Engineered by Mukul Saini.
 
-## Core Architecture & Logic
-- **Single-File Streamlit App:** `app.py` combines glassmorphic CSS styling, `st.session_state` chat memory, sidebar parameter controls (`temperature`, `top_p`, `debug_panel`), multimodal file ingestion, and streaming inference via `google.genai.Client`.
-- **Failover & Secret Safety:** `get_default_api_key()` reads `GEMINI_API_KEY` from `.env`, `st.secrets`, or password-masked BYOK input; requests iterate across `DEFAULT_MODELS` (`gemini-2.5-flash`, `gemini-flash-lite-latest`, `gemini-3-flash-preview`, `gemini-flash-latest`, `gemini-3-pro-preview`) if an upstream model returns transient `429`/`503` errors.
+## Architecture Summary
+- **Zero-Buffer SSE Engine:** `src/app/api/chat/route.ts` validates requests (origin, passcode, IP rate limit, Zod, magic bytes), streams typed SSE events (`meta`, `thought`, `token`, `grounding`, `failover`, `reset`, `usage`, `done`), and runs transactional failover across compatible Gemini 2.5 / 3 models.
+- **Local-First DAG Persistence:** `src/lib/db/` stores non-linear branching conversations, artifacts, folders, Gems, memories, and prompts in IndexedDB with `BroadcastChannel` multi-tab sync and an in-memory fallback.
+- **Sandboxed Artifacts Canvas:** `src/components/artifacts/ArtifactSplitPane.tsx` renders HTML, React/JSX, SVG, Mermaid, CSV, JSON, and Markdown inside an isolated `iframe` (zero `allow-same-origin`).
+- **Hybrid Secret Safety:** Supports server `GEMINI_API_KEY` and Web Crypto AES-GCM encrypted client BYOK keys via `x-gemini-api-key`.
 
-## Key Files Index
-- [app.py](app.py): Entry point configuring Streamlit layout, `PERSONA_PROMPTS`, `LANGUAGE_RULES`, `DEFAULT_MODELS`, `get_default_api_key()`, sidebar image/code uploaders, `types.Content` message serialization, Google Search tool toggle, and `client.models.generate_content_stream()` failover loop.
-- [requirements.txt](requirements.txt): Python dependencies (`streamlit`, `google-genai`, `python-dotenv`, `Pillow`).
+## Key Files
+- [package.json](package.json): Dependencies and verification scripts.
+- [src/types/index.ts](src/types/index.ts): Shared TypeScript contracts (DAG, SSE union, Artifact union, `StorageRepository`).
+- [src/app/api/chat/route.ts](src/app/api/chat/route.ts): Primary streaming & transactional failover route handler.
+- [src/app/api/health/route.ts](src/app/api/health/route.ts): Health status (`GET`) and live Gemini ping (`POST`).
+- [src/app/api/enhance-prompt/route.ts](src/app/api/enhance-prompt/route.ts): One-click prompt enhancer route.
+- [src/components/layout/AppShell.tsx](src/components/layout/AppShell.tsx): Main `100dvh` workspace shell.
+- [src/components/artifacts/ArtifactSplitPane.tsx](src/components/artifacts/ArtifactSplitPane.tsx): Live interactive Artifacts Canvas.
+- [llms-full.txt](llms-full.txt): Extended architecture guide for coding agents.
 
-## Exact Setup & Execution Commands
-```powershell
-# Windows (PowerShell)
-git clone https://github.com/smukulsaini369090-hub/AI-CHATBOT.git
-cd AI-CHATBOT
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-Set-Content -Path .env -Value "GEMINI_API_KEY=your_gemini_api_key_here"
-.\.venv\Scripts\python.exe -m streamlit run app.py
-```
-
+## Setup
 ```bash
-# Linux / macOS (Bash / Zsh)
-git clone https://github.com/smukulsaini369090-hub/AI-CHATBOT.git
-cd AI-CHATBOT
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-echo "GEMINI_API_KEY=your_gemini_api_key_here" > .env
-streamlit run app.py
+npm install
+cp .env.example .env.local
+npm run dev
 ```

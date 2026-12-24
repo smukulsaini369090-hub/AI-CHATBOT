@@ -1,0 +1,205 @@
+import { LIMITS } from "@/config/constants";
+import { DEFAULT_FAILOVER_ORDER, resolveModel } from "@/config/models";
+import type { FailoverAttempt } from "@/types";
+
+export interface ClassifiedError {
+  retryable: boolean;
+  statusCode: number;
+  code: string;
+  userMessage: string;
+  isRateLimit: boolean;
+}
+
+/** In-memory circuit-breaker cooldown map (modelId -> epoch ms until retryable). */
+const cooldownUntil = new Map<string, number>();
+
+export function markModelCooldown(modelId: string, cooldownMs: number = LIMITS.CIRCUIT_BREAKER_COOLDOWN_MS): void {
+  cooldownUntil.set(modelId, Date.now() + cooldownMs);
+}
+
+export function isModelCoolingDown(modelId: string): boolean {
+  const until = cooldownUntil.get(modelId);
+  if (!until) return false;
+  if (Date.now() >= until) {
+    cooldownUntil.delete(modelId);
+    return false;
+  }
+  return true;
+}
+
+export function clearModelCooldowns(): void {
+  cooldownUntil.clear();
+}
+
+/**
+ * Strictly classify Gemini API / network errors into retryable vs non-retryable.
+ * Fixes legacy app.py blind `except Exception` retrying invalid keys across all models.
+ */
+export function classifyGeminiError(error: unknown): ClassifiedError {
+  const rawMessage = error instanceof Error ? error.message : String(error ?? "Unknown error");
+  const lower = rawMessage.toLowerCase();
+
+  const statusMatch = rawMessage.match(/\b(400|401|403|404|429|500|502|503|504)\b/);
+  const statusFromErr =
+    typeof error === "object" && error !== null && "status" in error && typeof (error as { status: unknown }).status === "number"
+      ? (error as { status: number }).status
+      : undefined;
+  const status = statusFromErr ?? (statusMatch ? Number.parseInt(statusMatch[1] ?? "500", 10) : 500);
+
+  if (
+    status === 401 ||
+    status === 403 ||
+    lower.includes("api_key_invalid") ||
+    lower.includes("api key not valid") ||
+    lower.includes("permission_denied") ||
+    lower.includes("unauthenticated")
+  ) {
+    return {
+      retryable: false,
+      statusCode: 401,
+      code: "INVALID_API_KEY",
+      userMessage: "Your Gemini API key was rejected. Check your key in Settings -> API Key Vault and try again.",
+      isRateLimit: false,
+    };
+  }
+
+  if (status === 400 || lower.includes("invalid_argument")) {
+    return {
+      retryable: false,
+      statusCode: 400,
+      code: "INVALID_ARGUMENT",
+      userMessage: "The request parameters or attachment format were rejected by Gemini. Adjust attachments or settings and retry.",
+      isRateLimit: false,
+    };
+  }
+
+  if (status === 429 || lower.includes("resource_exhausted") || lower.includes("quota") || lower.includes("rate limit")) {
+    return {
+      retryable: true,
+      statusCode: 429,
+      code: "RATE_LIMITED",
+      userMessage: "Rate limit or quota reached on this model. Waiting or switching to a backup engine.",
+      isRateLimit: true,
+    };
+  }
+
+  if (status === 404 || lower.includes("not_found") || lower.includes("model not found")) {
+    return {
+      retryable: true,
+      statusCode: 404,
+      code: "MODEL_NOT_FOUND",
+      userMessage: "Selected model is unavailable for this API key. Switching to a compatible model.",
+      isRateLimit: false,
+    };
+  }
+
+  if (
+    status === 500 ||
+    status === 502 ||
+    status === 503 ||
+    status === 504 ||
+    lower.includes("unavailable") ||
+    lower.includes("overloaded") ||
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("econnreset") ||
+    lower.includes("fetch failed")
+  ) {
+    return {
+      retryable: true,
+      statusCode: status >= 500 ? status : 503,
+      code: "UPSTREAM_UNAVAILABLE",
+      userMessage: "Gemini engine is temporarily busy. Rotating through backup engine.",
+      isRateLimit: false,
+    };
+  }
+
+  return {
+    retryable: false,
+    statusCode: status,
+    code: "GEMINI_ERROR",
+    userMessage: rawMessage.slice(0, 260) || "Gemini failed to generate a response.",
+    isRateLimit: false,
+  };
+}
+
+export interface FailoverQueueOptions {
+  primaryModelId: string;
+  autoFailover: boolean;
+  customFallbackIds?: string[];
+  requiresVision: boolean;
+  requiresPdf: boolean;
+  requiresAudio: boolean;
+  ignoreCooldowns?: boolean;
+}
+
+/**
+ * Build capability-matched ordered failover queue, deprioritizing models currently
+ * in circuit-breaker cooldown unless every candidate is cooling down.
+ */
+export function buildFailoverQueue(opts: FailoverQueueOptions): string[] {
+  if (!opts.autoFailover) {
+    return [opts.primaryModelId];
+  }
+
+  const baseOrder = [
+    opts.primaryModelId,
+    ...(opts.customFallbackIds ?? []),
+    ...DEFAULT_FAILOVER_ORDER,
+  ];
+
+  const unique = Array.from(new Set(baseOrder.filter(Boolean)));
+  const compatible = unique.filter((id) => {
+    const def = resolveModel(id);
+    if (opts.requiresVision && !def.supportsVision) return false;
+    if (opts.requiresPdf && !def.supportsPdf) return false;
+    if (opts.requiresAudio && !def.supportsAudio) return false;
+    return true;
+  });
+
+  const candidates = compatible.length > 0 ? compatible : [opts.primaryModelId];
+  if (opts.ignoreCooldowns) return candidates;
+
+  const healthy = candidates.filter((id) => !isModelCoolingDown(id));
+  const cooling = candidates.filter((id) => isModelCoolingDown(id));
+  return [...healthy, ...cooling];
+}
+
+/**
+ * Compute jittered exponential backoff (300ms -> 600ms -> 1200ms).
+ */
+export function getBackoffDelayMs(attemptIndex: number): number {
+  const base = Math.min(1200, 300 * Math.pow(2, Math.max(0, attemptIndex)));
+  const jitter = Math.floor(Math.random() * 140);
+  return base + jitter;
+}
+
+export async function sleepWithAbort(ms: number, signal: AbortSignal): Promise<void> {
+  if (signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+export function createFailoverAttempt(
+  model: string,
+  classified: ClassifiedError,
+  hadPartialReset: boolean,
+): FailoverAttempt {
+  return {
+    model,
+    reason: classified.code,
+    statusCode: classified.statusCode,
+    retryable: classified.retryable,
+    timestamp: Date.now(),
+    hadPartialReset,
+  };
+}

@@ -1,64 +1,64 @@
-# AI-CHATBOT (Nexus AI 3D)
+# Nexus AI 3D (v2.0)
 
-Multimodal conversational AI workspace built with **Python**, **Streamlit**, and the official **Google GenAI SDK** (`google-genai`), featuring streaming responses, Google Search grounding, persona switching, multilingual output (English / Hinglish / Hindi), and automatic Gemini model failover.
+Local-first multimodal AI workspace rebuilt from scratch with **Next.js 15**, **React 19**, **TypeScript 5.9**, **Tailwind CSS v4 (OKLCH)**, **Dexie.js (IndexedDB)**, and the official **`@google/genai`** SDK.
 
-[![Live Demo](https://img.shields.io/badge/Live_App-Streamlit_Cloud-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://ai-chatbot-gxfjubgh8wlywvyua6turi.streamlit.app/)
-
----
-
-## Project Overview
-
-**Nexus AI 3D** solves plain single-turn chatbot limitations by pairing a custom glassmorphic Streamlit interface with production resilience:
-- **Streaming + Model Failover Queue:** Streams tokens in real time and automatically rotates across fallback Gemini models (`gemini-2.5-flash`, `gemini-flash-lite-latest`, `gemini-3-flash-preview`, `gemini-flash-latest`, `gemini-3-pro-preview`) on `429` rate-limit or `503` transient errors.
-- **Multimodal Context Injection:** Supports image uploads (`PNG`, `JPG`, `JPEG`, `WEBP`) via `types.Part.from_bytes` and source/text file uploads (`.py`, `.js`, `.ts`, `.html`, `.json`, `.txt`, `.md`) directly from the sidebar.
-- **Personas, Languages & Live Grounding:** Switches across 4 engineered system personas (`PERSONA_PROMPTS`), 3 language modes (`English`, `Hinglish`, `Hindi`), optional Google Search grounding (`{"google_search": {}}`), and live temperature / Top-P tuning.
-- **Zero Hardcoded Secrets (`get_default_api_key`):** Resolves `GEMINI_API_KEY` from `.env`, Streamlit `st.secrets`, or password-masked BYOK sidebar input, with 1-click Markdown conversation export (`nexus_ai_export.md`).
+Engineered by **Mukul Saini**, powered by the **Google Gemini API**.
 
 ---
 
-## Architecture & Directory Tree
+## Why v2.0 Replaced Legacy v1 Streamlit
 
-```text
-AI-CHATBOT/
-├── app.py              # Full Streamlit app: custom glass CSS/JS UI, sidebar controls, multimodal payload builder & Gemini streaming failover loop
-├── requirements.txt    # Runtime dependencies (streamlit, google-genai, python-dotenv, Pillow)
-├── README.md           # Project overview, architecture, OS setup commands & troubleshooting
-├── llms.txt            # llmstxt.org context guide and symbol index for AI crawlers
-└── .gitignore          # Excludes .env, .streamlit/secrets.toml, virtual environments & Python caches
+| Capability | Legacy v1 (`app.py` Streamlit) | Nexus AI 3D v2.0 |
+| :--- | :--- | :--- |
+| **Rendering & Streaming** | Full-script reruns on every click | 60fps `requestAnimationFrame` SSE streaming with zero flicker |
+| **Failover Queue** | Blind `except Exception`, mixed partial chunks | Error classifier + circuit breaker + transactional `event: reset` |
+| **Reasoning UX** | None | Collapsible DeepThink trace with live `0.1s` timer & token count |
+| **Web Grounding** | Discarded `groundingMetadata` | Query pills, Sources Bar, expandable drawer & safe external links |
+| **Live Artifacts** | None | Split-pane sandboxed Canvas (`HTML`/`React`/`SVG`/`Mermaid`/`CSV`) + Diff & versions |
+| **Persistence & Branching** | Volatile `st.session_state` | Local-first IndexedDB DAG tree (edit-and-fork, `< 1/2 >`, folders, search, sync) |
+| **Attachments** | Sticky sidebar leaked stale files | Per-turn tray, `Ctrl+V` paste, Canvas image resize, SHA-256 dedup |
+| **Security & Secrets** | Unencrypted sidebar input | Server `.env` or AES-GCM encrypted BYOK vault, CSP, rate limiter, PII guard |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["React 19 AppShell + Zustand"] --> StreamHook["useChatStream (rAF batching)"]
+  UI --> Dexie["Dexie.js IndexedDB (DAG Tree)"]
+  UI --> Vault["Web Crypto AES-GCM BYOK Vault"]
+  UI --> Canvas["Sandboxed iframe Canvas (no same-origin)"]
+  StreamHook -->|"SSE POST + AbortSignal"| API["/api/chat Route Handler"]
+  API --> Guards["Origin + Passcode + Rate Limit + Zod + Magic Bytes"]
+  Guards --> Failover["Transactional Failover Queue"]
+  Failover --> Gemini["@google/genai (Gemini 2.5 / 3)"]
+  Gemini -->|"part.thought + groundingMetadata + usage"| API
+  API -->|"meta / thought / token / grounding / reset / usage / done"| StreamHook
 ```
-
-### Request Flow (`app.py`)
-1. `load_dotenv()` initializes environment variables, and `st.set_page_config` sets up the wide glassmorphic workspace.
-2. `get_default_api_key()` reads `GEMINI_API_KEY` from `os.getenv` -> `st.secrets` -> sidebar password input.
-3. Prior `st.session_state.messages[1:-1]` turns are converted into `types.Content` objects (skipping index `0` initial greeting so conversations start with a `user` turn).
-4. Uploaded code/text files are decoded as UTF-8 into `prompt_payload`, and uploaded images are attached as `types.Part.from_bytes`.
-5. `client.models.generate_content_stream` streams chunks through `model_queue` until a model succeeds.
 
 ---
 
 ## Prerequisites
 
-- **Python:** `3.10+` (Python `3.11+` recommended)
-- **pip** (or [`uv`](https://docs.astral.sh/uv/))
-- **Google Gemini API Key:** Free or paid key from [Google AI Studio](https://aistudio.google.com/apikey)
+- **Node.js:** `20+` (Node `22` or `24` recommended)
+- **npm:** `10+`
+- **Google Gemini API Key:** Free or paid key from [Google AI Studio](https://aistudio.google.com/apikey) (optional on server if supplied per-user via the encrypted BYOK Vault in **Settings → API Key Vault**)
 
 ---
 
-## Step-by-Step OS Setup Guide
+## Quick Start
 
-### Windows (PowerShell)
+### Windows (PowerShell 5.1+)
 ```powershell
 git clone https://github.com/smukulsaini369090-hub/AI-CHATBOT.git
 cd AI-CHATBOT
 
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+npm install
+Copy-Item .env.example .env.local
+# Edit .env.local and add GEMINI_API_KEY=... (optional if using BYOK Vault)
 
-# Configure your API key locally (never commit .env)
-Set-Content -Path .env -Value "GEMINI_API_KEY=your_gemini_api_key_here"
-
-streamlit run app.py
+npm run dev
 ```
 
 ### Linux / macOS (Bash / Zsh)
@@ -66,31 +66,64 @@ streamlit run app.py
 git clone https://github.com/smukulsaini369090-hub/AI-CHATBOT.git
 cd AI-CHATBOT
 
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
+npm install
+cp .env.example .env.local
+# Edit .env.local and add GEMINI_API_KEY=... (optional if using BYOK Vault)
 
-# Configure your API key locally (never commit .env)
-echo "GEMINI_API_KEY=your_gemini_api_key_here" > .env
-
-streamlit run app.py
+npm run dev
 ```
-Streamlit will open automatically at `http://localhost:8501`.
+
+Open `http://localhost:3000`.
+
+### Docker Compose
+```bash
+cp .env.example .env.local
+docker compose up --build
+```
+
+### Vercel Deployment
+1. Import the GitHub repository into Vercel.
+2. Add `GEMINI_API_KEY` (and optional `NEXUS_ACCESS_CODE`) under **Project Settings → Environment Variables**.
+3. Deploy — `vercel.json` automatically configures streaming `maxDuration` and `X-Accel-Buffering: no`.
 
 ---
 
-## Configuration & Usage
+## Environment Variables
 
-- **Environment Variable (`GEMINI_API_KEY`):**
-  - Local runs read `GEMINI_API_KEY` from `.env` (`python-dotenv`).
-  - Streamlit Community Cloud deployments read `GEMINI_API_KEY` from `.streamlit/secrets.toml` (App Settings -> Secrets).
-  - End users without server-configured keys can paste their own key into **Parameters & System Debugger -> Gemini API Key** (`type="password"`).
-- **Controls:** Choose Persona, Output Language (`English`, `Hinglish`, `Hindi`), AI Engine model, toggle **Live Google Search Grounding**, or upload images/code files from the sidebar before messaging.
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | *(empty)* | Server-side Gemini API key (optional if users use BYOK Vault) |
+| `NEXUS_ACCESS_CODE` | *(empty)* | Optional passcode gate for private self-hosted deployments |
+| `RATE_LIMIT_RPM` | `30` | Per-IP requests per minute on `/api/chat` |
+| `RATE_LIMIT_BURST` | `10` | Per-IP burst limit per 10 seconds |
+| `MAX_CHAT_PAYLOAD_BYTES` | `12582912` | Max `/api/chat` body size (12 MB) |
+| `GEMINI_TIMEOUT_MS` | `90000` | Upstream Gemini request timeout (90 s) |
+
+---
+
+## Scripts
+
+```bash
+npm run dev           # Next.js dev server (Turbopack)
+npm run typecheck     # Strict TypeScript check (tsc --noEmit)
+npm run lint          # ESLint 9 + jsx-a11y (--max-warnings=0)
+npm run test          # Vitest unit tests (DAG, failover, SSE, crypto, PII, security)
+npm run test:e2e      # Playwright E2E tests (1440px desktop & 390px mobile)
+npm run build         # Production standalone build
+npm run smoke         # Health check ping against /api/health
+```
 
 ---
 
 ## Troubleshooting
 
-- **`⚠️ Please enter your valid Gemini API Key`:** `.env` is missing/empty or `GEMINI_API_KEY` is not set in Streamlit Secrets. Add `.env` with `GEMINI_API_KEY=...` or paste it inside the sidebar expander.
-- **`429 RESOURCE_EXHAUSTED` or `503 UNAVAILABLE`:** The failover loop automatically retries backup models in `DEFAULT_MODELS`. Wait briefly if your free-tier key exhausted all quotas, or switch the selected engine.
-- **PowerShell script execution blocked (`Activate.ps1 cannot be loaded`):** Run `.\.venv\Scripts\python.exe -m pip install -r requirements.txt` followed by `.\.venv\Scripts\python.exe -m streamlit run app.py` directly without activating the script.
+- **`API_KEY_MISSING` / `INVALID_API_KEY`:** Set `GEMINI_API_KEY` in `.env.local` and restart the dev server, or open **Settings → API Key Vault** to store a personal key encrypted locally with Web Crypto AES-GCM.
+- **`429 RESOURCE_EXHAUSTED` or `503 UNAVAILABLE`:** Automatic failover retries backup Gemini models cleanly after resetting any partial buffer and cools down throttled models for 60 s.
+- **PowerShell script policy errors:** Run `npm.cmd` instead of `npm` if script execution is restricted.
+- **Voice dictation unavailable:** Web Speech API works best in Chromium browsers (Chrome, Edge, Brave).
+
+---
+
+## License
+
+MIT — Copyright (c) 2026 **Mukul Saini**. See [LICENSE](LICENSE).

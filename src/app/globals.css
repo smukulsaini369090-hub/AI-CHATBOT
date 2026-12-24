@@ -1,0 +1,633 @@
+@import "tailwindcss";
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   NEXUS AI 3D v2.0 — DESIGN SYSTEM TOKENS & SURFACE PHYSICS
+   Engineered by Mukul Saini
+   OKLCH Perceptual Color Space • OLED / Obsidian / Daylight / High-Contrast
+   5 Dynamic Accent Hues • Glass Physics • Devanagari Typographic Excellence
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* Fonts (bound via next/font/google in src/app/layout.tsx) */
+  --font-sans: var(--font-inter), "Inter", var(--font-devanagari), "Noto Sans Devanagari", system-ui, -apple-system, sans-serif;
+  --font-serif: Georgia, "Times New Roman", var(--font-devanagari), serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* 4px Spatial Rhythm */
+  --spacing-unit: 0.25rem;
+
+  /* Crisp Border Radius Scale */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+  --radius-2xl: 1.5rem;
+  --radius-full: 9999px;
+
+  /* Semantic Color Aliases (Tailwind utility integration) */
+  --color-canvas: var(--bg-canvas);
+  --color-surface-1: var(--bg-surface-1);
+  --color-surface-2: var(--bg-surface-2);
+  --color-surface-3: var(--bg-surface-3);
+  --color-surface-4: var(--bg-surface-4);
+  --color-fg-primary: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-muted: var(--text-muted);
+  --color-border-subtle: var(--border-subtle);
+  --color-border-strong: var(--border-strong);
+  --color-accent: var(--accent-base);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-fg: var(--accent-fg);
+  --color-status-live: var(--status-emerald);
+  --color-status-warn: var(--status-amber);
+  --color-status-error: var(--status-crimson);
+  --color-status-info: var(--status-sky);
+  --color-status-think: var(--status-violet);
+  --color-status-search: var(--status-cyan);
+}
+
+/* ────────────────── TIER 1: PRIMITIVE & Z-INDEX GOVERNANCE ────────────────── */
+:root {
+  /* Centralized Z-Index Layers (Domain 03: P155) */
+  --z-base: 0;
+  --z-sticky: 10;
+  --z-sidebar: 20;
+  --z-composer: 30;
+  --z-dropdown: 40;
+  --z-modal: 50;
+  --z-command: 60;
+  --z-dropzone: 70;
+  --z-toast: 80;
+
+  /* Dynamic User Typography Scales */
+  --chat-font-size: 0.9375rem; /* 15px default, slider 13px–20px */
+  --chat-line-height: 1.68;
+  --chat-density-gap: 1.25rem;
+  --active-font-family: var(--font-sans);
+
+  /* Status Palette (OKLCH perceptual) */
+  --status-emerald: oklch(0.72 0.17 160);
+  --status-emerald-soft: oklch(0.72 0.17 160 / 0.14);
+  --status-amber: oklch(0.78 0.16 75);
+  --status-amber-soft: oklch(0.78 0.16 75 / 0.14);
+  --status-crimson: oklch(0.64 0.22 25);
+  --status-crimson-soft: oklch(0.64 0.22 25 / 0.14);
+  --status-sky: oklch(0.72 0.14 235);
+  --status-sky-soft: oklch(0.72 0.14 235 / 0.14);
+  --status-violet: oklch(0.68 0.19 292);
+  --status-violet-soft: oklch(0.68 0.19 292 / 0.14);
+  --status-cyan: oklch(0.75 0.14 205);
+  --status-cyan-soft: oklch(0.75 0.14 205 / 0.14);
+
+  /* Default Accent: Indigo */
+  --accent-hue: 266;
+  --accent-base: oklch(0.62 0.2 266);
+  --accent-hover: oklch(0.67 0.2 266);
+  --accent-active: oklch(0.56 0.2 266);
+  --accent-soft: oklch(0.62 0.2 266 / 0.14);
+  --accent-border: oklch(0.62 0.2 266 / 0.36);
+  --accent-glow: oklch(0.62 0.2 266 / 0.28);
+  --accent-fg: oklch(0.99 0 0);
+
+  /* Spring Curve */
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --theme-transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+
+/* ────────────────── TIER 2: THEME TOKENS (OBSIDIAN DEFAULT) ────────────────── */
+:root,
+[data-theme="obsidian"] {
+  color-scheme: dark;
+  --bg-canvas: #0b0f19;
+  --bg-surface-1: oklch(0.19 0.02 264);
+  --bg-surface-2: oklch(0.22 0.022 264);
+  --bg-surface-3: oklch(0.26 0.024 264);
+  --bg-surface-4: oklch(0.3 0.024 264);
+  --bg-glass: oklch(0.19 0.02 264 / 0.72);
+  --bg-composer: oklch(0.2 0.022 264 / 0.84);
+  --bg-user-bubble: oklch(0.26 0.032 264);
+  --bg-code: #080b12;
+  --bg-scrim: oklch(0.05 0.01 264 / 0.72);
+
+  /* WCAG AAA Primary (>=7:1), AA Secondary/Muted (>=4.5:1) */
+  --text-primary: oklch(0.96 0.006 264);
+  --text-secondary: oklch(0.8 0.015 264);
+  --text-muted: oklch(0.68 0.018 264);
+
+  --border-subtle: oklch(1 0 0 / 0.08);
+  --border-strong: oklch(1 0 0 / 0.15);
+  --specular-top: inset 0 1px 0 0 oklch(1 0 0 / 0.08);
+  --shadow-ambient: 0 8px 32px oklch(0 0 0 / 0.36);
+  --shadow-popover: 0 16px 48px oklch(0 0 0 / 0.52), 0 0 0 1px oklch(1 0 0 / 0.08);
+  --scrollbar-thumb: oklch(1 0 0 / 0.18);
+  --scrollbar-thumb-hover: oklch(1 0 0 / 0.32);
+  --grain-opacity: 0.02;
+}
+
+/* OLED Pure Black Mode */
+[data-theme="oled"] {
+  color-scheme: dark;
+  --bg-canvas: #05070b;
+  --bg-surface-1: #0b0d12;
+  --bg-surface-2: #12151d;
+  --bg-surface-3: #1a1e28;
+  --bg-surface-4: #222735;
+  --bg-glass: oklch(0.11 0.01 264 / 0.78);
+  --bg-composer: oklch(0.13 0.012 264 / 0.88);
+  --bg-user-bubble: #171b26;
+  --bg-code: #030407;
+  --bg-scrim: oklch(0 0 0 / 0.82);
+
+  --text-primary: oklch(0.97 0.004 264);
+  --text-secondary: oklch(0.82 0.012 264);
+  --text-muted: oklch(0.7 0.015 264);
+
+  --border-subtle: oklch(1 0 0 / 0.09);
+  --border-strong: oklch(1 0 0 / 0.18);
+  --specular-top: inset 0 1px 0 0 oklch(1 0 0 / 0.07);
+  --shadow-ambient: 0 8px 32px oklch(0 0 0 / 0.65);
+  --shadow-popover: 0 20px 56px oklch(0 0 0 / 0.82), 0 0 0 1px oklch(1 0 0 / 0.1);
+  --scrollbar-thumb: oklch(1 0 0 / 0.2);
+  --scrollbar-thumb-hover: oklch(1 0 0 / 0.36);
+  --grain-opacity: 0.015;
+}
+
+/* Daylight Editorial Light Mode */
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-canvas: oklch(0.985 0.004 264);
+  --bg-surface-1: oklch(0.96 0.006 264);
+  --bg-surface-2: oklch(1 0 0);
+  --bg-surface-3: oklch(0.935 0.009 264);
+  --bg-surface-4: oklch(0.9 0.012 264);
+  --bg-glass: oklch(1 0 0 / 0.78);
+  --bg-composer: oklch(1 0 0 / 0.9);
+  --bg-user-bubble: oklch(0.935 0.018 264);
+  --bg-code: oklch(0.965 0.006 264);
+  --bg-scrim: oklch(0.15 0.02 264 / 0.38);
+
+  --text-primary: oklch(0.18 0.02 264);
+  --text-secondary: oklch(0.34 0.02 264);
+  --text-muted: oklch(0.46 0.02 264);
+
+  --border-subtle: oklch(0.2 0.02 264 / 0.1);
+  --border-strong: oklch(0.2 0.02 264 / 0.18);
+  --specular-top: inset 0 1px 0 0 oklch(1 0 0 / 0.85);
+  --shadow-ambient: 0 8px 28px oklch(0.15 0.02 264 / 0.07);
+  --shadow-popover: 0 16px 40px oklch(0.15 0.02 264 / 0.14), 0 0 0 1px oklch(0.2 0.02 264 / 0.08);
+  --scrollbar-thumb: oklch(0.2 0.02 264 / 0.22);
+  --scrollbar-thumb-hover: oklch(0.2 0.02 264 / 0.38);
+  --grain-opacity: 0.012;
+
+  --status-emerald: oklch(0.5 0.16 160);
+  --status-amber: oklch(0.55 0.16 68);
+  --status-crimson: oklch(0.52 0.22 25);
+  --status-sky: oklch(0.5 0.15 235);
+  --status-violet: oklch(0.48 0.19 292);
+  --status-cyan: oklch(0.49 0.14 205);
+}
+
+/* High-Contrast Accessibility Theme (WCAG AAA+) */
+[data-theme="high-contrast"] {
+  color-scheme: dark;
+  --bg-canvas: #000000;
+  --bg-surface-1: #0a0a0a;
+  --bg-surface-2: #141414;
+  --bg-surface-3: #1f1f1f;
+  --bg-surface-4: #2b2b2b;
+  --bg-glass: #0a0a0a;
+  --bg-composer: #0d0d0d;
+  --bg-user-bubble: #1a1a1a;
+  --bg-code: #050505;
+  --bg-scrim: rgba(0, 0, 0, 0.9);
+
+  --text-primary: #ffffff;
+  --text-secondary: #f0f0f0;
+  --text-muted: #d4d4d4;
+
+  --border-subtle: rgba(255, 255, 255, 0.38);
+  --border-strong: rgba(255, 255, 255, 0.72);
+  --specular-top: none;
+  --shadow-ambient: none;
+  --shadow-popover: 0 0 0 2px #ffffff;
+  --scrollbar-thumb: #ffffff;
+  --scrollbar-thumb-hover: #d4d4d4;
+  --grain-opacity: 0;
+}
+
+/* ────────────────── DYNAMIC ACCENT HUE SELECTOR (P010) ────────────────── */
+[data-accent="indigo"] {
+  --accent-base: oklch(0.62 0.2 266);
+  --accent-hover: oklch(0.67 0.2 266);
+  --accent-active: oklch(0.56 0.2 266);
+  --accent-soft: oklch(0.62 0.2 266 / 0.15);
+  --accent-border: oklch(0.62 0.2 266 / 0.38);
+  --accent-glow: oklch(0.62 0.2 266 / 0.28);
+}
+
+[data-accent="cyan"] {
+  --accent-base: oklch(0.68 0.15 205);
+  --accent-hover: oklch(0.73 0.15 205);
+  --accent-active: oklch(0.62 0.15 205);
+  --accent-soft: oklch(0.68 0.15 205 / 0.15);
+  --accent-border: oklch(0.68 0.15 205 / 0.38);
+  --accent-glow: oklch(0.68 0.15 205 / 0.28);
+}
+
+[data-accent="emerald"] {
+  --accent-base: oklch(0.65 0.17 160);
+  --accent-hover: oklch(0.7 0.17 160);
+  --accent-active: oklch(0.58 0.17 160);
+  --accent-soft: oklch(0.65 0.17 160 / 0.15);
+  --accent-border: oklch(0.65 0.17 160 / 0.38);
+  --accent-glow: oklch(0.65 0.17 160 / 0.28);
+}
+
+[data-accent="violet"] {
+  --accent-base: oklch(0.64 0.21 295);
+  --accent-hover: oklch(0.69 0.21 295);
+  --accent-active: oklch(0.58 0.21 295);
+  --accent-soft: oklch(0.64 0.21 295 / 0.15);
+  --accent-border: oklch(0.64 0.21 295 / 0.38);
+  --accent-glow: oklch(0.64 0.21 295 / 0.28);
+}
+
+[data-accent="amber"] {
+  --accent-base: oklch(0.72 0.16 70);
+  --accent-hover: oklch(0.77 0.16 70);
+  --accent-active: oklch(0.65 0.16 70);
+  --accent-soft: oklch(0.72 0.16 70 / 0.16);
+  --accent-border: oklch(0.72 0.16 70 / 0.4);
+  --accent-glow: oklch(0.72 0.16 70 / 0.28);
+  --accent-fg: oklch(0.14 0.02 70);
+}
+
+/* Font Presets (P066) */
+[data-font-preset="sans"] { --active-font-family: var(--font-sans); }
+[data-font-preset="serif"] { --active-font-family: var(--font-serif); }
+[data-font-preset="mono"] { --active-font-family: var(--font-mono); }
+
+/* Density Presets (P077) */
+[data-density="compact"] {
+  --chat-density-gap: 0.75rem;
+  --chat-line-height: 1.56;
+}
+[data-density="comfortable"] {
+  --chat-density-gap: 1.25rem;
+  --chat-line-height: 1.68;
+}
+
+/* ────────────────── BASE RESET & ACCESSIBILITY ────────────────── */
+@layer base {
+  html,
+  body {
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--active-font-family);
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
+    transition: var(--theme-transition);
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+    color: var(--text-primary);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent-base);
+    outline-offset: 2px;
+  }
+
+  code,
+  pre,
+  kbd,
+  .font-mono {
+    font-family: var(--font-mono);
+    font-variant-numeric: slashed-zero tabular-nums;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+    letter-spacing: -0.02em;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+/* Skip Navigation Links (Domain 17: P868) */
+.skip-link {
+  position: fixed;
+  top: -100%;
+  left: 1rem;
+  z-index: var(--z-toast);
+  padding: 0.625rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--accent-base);
+  color: var(--accent-fg);
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.skip-link:focus {
+  top: 1rem;
+}
+
+/* ────────────────── GLASS PHYSICS & SURFACE OVERLAYS ────────────────── */
+.glass-surface {
+  background: var(--bg-glass);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--specular-top), var(--shadow-ambient);
+}
+
+.composer-dock {
+  background: var(--bg-composer);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--specular-top), var(--shadow-ambient);
+}
+
+/* Subtle SVG fractal-noise grain overlay (P014) */
+.noise-overlay::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: var(--z-base);
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* Ambient aurora mesh strictly for hero / active thinking states (P016) */
+.aurora-hero {
+  background:
+    radial-gradient(600px circle at 25% 15%, var(--accent-glow), transparent 60%),
+    radial-gradient(500px circle at 78% 28%, oklch(0.75 0.14 205 / 0.14), transparent 62%),
+    radial-gradient(450px circle at 50% 80%, oklch(0.68 0.19 292 / 0.1), transparent 65%);
+}
+
+/* Active Generation Conic Border Glow (P025) */
+@property --conic-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.generating-border {
+  position: relative;
+}
+.generating-border::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(
+    from var(--conic-angle),
+    transparent 0%,
+    var(--accent-base) 25%,
+    var(--status-cyan) 45%,
+    var(--status-violet) 65%,
+    transparent 85%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  animation: nexus-spin-conic 2.8s linear infinite;
+}
+
+@keyframes nexus-spin-conic {
+  to { --conic-angle: 360deg; }
+}
+
+/* Live Status Pulse (P034) */
+@keyframes nexus-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.55; transform: scale(0.92); }
+}
+.pulse-dot {
+  animation: nexus-pulse 2s ease-in-out infinite;
+}
+
+/* Streaming Caret (P178) */
+@keyframes nexus-caret {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+.streaming-caret::after {
+  content: "▍";
+  display: inline-block;
+  margin-left: 2px;
+  color: var(--accent-base);
+  animation: nexus-caret 0.9s steps(1) infinite;
+}
+
+/* Shimmering Skeleton for Thinking / Searching (P179) */
+@keyframes nexus-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.text-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--text-muted) 25%,
+    var(--text-primary) 50%,
+    var(--text-muted) 75%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: nexus-shimmer 2.2s linear infinite;
+}
+
+/* ────────────────── EDITORIAL MARKDOWN & DEVANAGARI (DOMAIN 02) ────────────────── */
+.nexus-prose {
+  font-size: var(--chat-font-size);
+  line-height: var(--chat-line-height);
+  color: var(--text-primary);
+  max-width: 72ch;
+  overflow-wrap: anywhere;
+}
+
+.nexus-prose:lang(hi),
+.nexus-prose [lang="hi"] {
+  line-height: 1.82;
+  font-family: var(--font-devanagari), "Noto Sans Devanagari", var(--font-sans);
+}
+
+.nexus-prose > * + * { margin-top: 1em; }
+.nexus-prose h1 { font-size: 1.55em; font-weight: 700; margin-top: 1.4em; letter-spacing: -0.025em; }
+.nexus-prose h2 { font-size: 1.3em; font-weight: 650; margin-top: 1.3em; letter-spacing: -0.02em; }
+.nexus-prose h3 { font-size: 1.12em; font-weight: 600; margin-top: 1.2em; }
+.nexus-prose h4 { font-size: 1em; font-weight: 600; margin-top: 1em; color: var(--text-secondary); }
+
+.nexus-prose blockquote {
+  border-left: 3px solid var(--accent-base);
+  background: var(--accent-soft);
+  padding: 0.65rem 1rem;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--text-secondary);
+}
+
+.nexus-prose a {
+  color: var(--accent-base);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--accent-border);
+}
+.nexus-prose a:hover {
+  text-decoration-color: var(--accent-base);
+}
+
+.nexus-prose :not(pre) > code {
+  background: var(--bg-surface-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.375rem;
+  padding: 0.125rem 0.375rem;
+  font-size: 0.875em;
+}
+
+.nexus-prose kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.35rem;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-2);
+  font-size: 0.78em;
+  box-shadow: 0 1px 0 var(--border-strong);
+}
+
+.nexus-prose hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
+  margin: 1.5rem 0;
+}
+
+.nexus-prose ul { list-style: disc; padding-left: 1.5rem; }
+.nexus-prose ol { list-style: decimal; padding-left: 1.5rem; }
+.nexus-prose li + li { margin-top: 0.35rem; }
+
+/* Checkerboard for transparent SVG/PNG preview (P344 / P461) */
+.checkerboard {
+  background-image:
+    linear-gradient(45deg, var(--border-subtle) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--border-subtle) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--border-subtle) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--border-subtle) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* ────────────────── MINIMALIST 5PX SCROLLBARS (P048) ────────────────── */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*:hover {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* ────────────────── LITE VISUALS & PERFORMANCE MODE (P209 / P857) ────────────────── */
+[data-lite-mode="true"] .glass-surface,
+[data-lite-mode="true"] .composer-dock {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: var(--bg-surface-2) !important;
+}
+[data-lite-mode="true"] .noise-overlay::before,
+[data-lite-mode="true"] .aurora-hero {
+  display: none !important;
+}
+
+/* ────────────────── COARSE POINTER / MOBILE TOUCH TARGETS ────────────────── */
+@media (pointer: coarse), (max-width: 900px) {
+  .touch-target {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
+
+.field-pair {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* ────────────────── REDUCED MOTION COMPLIANCE (P210–P220) ────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+[data-reduced-motion="true"] *,
+[data-reduced-motion="true"] *::before,
+[data-reduced-motion="true"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* ────────────────── CLEAN PRINT / PDF EXPORT STYLESHEET (P165 / P743) ────────────────── */
+@media print {
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print,
+  .noise-overlay::before,
+  aside,
+  header,
+  form {
+    display: none !important;
+  }
+  .nexus-prose {
+    max-width: 100% !important;
+    color: #000000 !important;
+  }
+  pre, blockquote, table, figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}

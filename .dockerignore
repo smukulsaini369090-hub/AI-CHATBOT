@@ -1,0 +1,17 @@
+.git
+.github
+node_modules
+.next
+out
+dist
+coverage
+playwright-report
+test-results
+tests
+.env
+.env.*
+!.env.example
+*.log
+*.md
+.DS_Store
+Thumbs.db

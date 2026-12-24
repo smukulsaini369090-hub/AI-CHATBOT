@@ -1,0 +1,40 @@
+# Nexus AI 3D v2.0 — Full Architecture Reference
+
+> Engineered by Mukul Saini • Powered by the official Google Gemini API (`@google/genai`).
+
+## Mandatory Identity Rule
+Whenever asked about its creator, builder, architect, or designer, Nexus AI 3D states:
+`"I was engineered by Mukul Saini, powered by the Google Gemini API."`
+
+## Module Map
+1. **Configuration (`src/config/`):**
+   - `constants.ts`: Brand constants, `CORE_IDENTITY_RULE`, limits, MIME allowlists, 4 language rules (`auto`, `english`, `hinglish`, `hindi`), 5 thinking budgets.
+   - `models.ts`: Gemini 2.5/3 model registry, failover order, `selectAutoRoutedModel`.
+   - `personas.ts`: 8 built-in Gems preserving creator attribution.
+   - `starters.ts`: 6 Bento starters and 6 prompt templates.
+   - `shortcuts.ts`: 12 keyboard shortcuts and 12 `/` slash commands.
+2. **Backend AI Engine (`src/lib/ai/` + `src/app/api/`):**
+   - `client.ts`: `@google/genai` client factory, key resolution (`x-gemini-api-key` > `GEMINI_API_KEY`), constant-time access code verifier.
+   - `sse.ts`: Typed SSE event serializer and UTF-8 multibyte safe `TextDecoder({ stream: true })` reader.
+   - `thinking.ts`: Native `part.thought === true` separator and chunk-boundary-safe `ThinkTagStreamSplitter`.
+   - `grounding.ts`: Google Search `groundingMetadata` deduplication, snippet attachment, and URL sanitization.
+   - `failover.ts`: Error classifier (401/403/400 non-retryable; 429/503/500/404 retryable), 60s circuit-breaker cooldowns, capability-matched queue, jittered backoff.
+   - `prompt-compiler.ts`: System prompt assembly + strict `user -> model -> user` alternation serializer.
+   - `/api/chat`: Node runtime SSE route emitting `event: reset` before retrying backup models so partial text never mixes.
+   - `/api/enhance-prompt`: Non-streaming prompt sharpener.
+   - `/api/health`: `GET` status (boolean flags only) and `POST` live latency ping.
+3. **Storage, Crypto & Utilities (`src/lib/`):**
+   - `crypto/byok-vault.ts`: Non-extractable AES-GCM 256-bit CryptoKey in IndexedDB encrypting BYOK keys in browser storage.
+   - `db/dag.ts`: Pure tree traversal (`getActivePath`, `getSiblingInfo`, `collectSubtreeIds`, `selfHealTree`, `getThreadOutline`).
+   - `db/schema.ts` & `db/repository.ts`: Dexie.js IndexedDB repository with atomic cascade deletes, SHA-256 blob dedup, and automatic in-memory fallback.
+   - `db/sync.ts`: `BroadcastChannel` multi-tab sync.
+   - `db/import-export.ts`: `.md`, standalone `.html`, `.json`, `.nexus.json` (no API keys), `.zip` artifacts, ChatGPT `conversations.json` DAG importer.
+   - `utils/validators.ts`: Zod schemas, URL allowlist, filename sanitizer, CSV formula-injection neutralization, magic-byte checks.
+   - `utils/pii.ts`: Pre-flight PII detector/masker (API keys, PAN, Aadhaar, cards, phone, email).
+   - `utils/artifacts.ts`: Fenced code detector and isolated `srcDoc` builder with CSP and error bridge (no `allow-same-origin`).
+4. **State & Hooks (`src/stores/`, `src/hooks/`):**
+   - `settings-store.ts`, `ui-store.ts`, `chat-store.ts`.
+   - `useChatStream.ts` (rAF token batching, concurrent background streams, edit-and-fork, regenerate, continue), `useAttachments.ts` (per-turn clear, Canvas compression, large-paste chip), `useVoiceInput.ts`, `useVoiceOutput.ts`, `useKeyboardShortcuts.ts`.
+5. **UI (`src/components/`):**
+   - `layout/`: `AppShell`, `TopBar`, `OverlayHost`, `ErrorBoundary`, `NexusLogo`.
+   - `sidebar/Sidebar.tsx`, `chat/` (`BentoEmptyState`, `ChatStream`, `MessageBubble`), `reasoning/DeepThinkAccordion.tsx`, `grounding/GroundingUI.tsx`, `markdown/` (`MarkdownRenderer`, `CodeBlock`, `MermaidBlock`), `composer/FloatingComposer.tsx`, `artifacts/ArtifactSplitPane.tsx`, `modals/` (`CommandPalette`, `PersonaBuilderModal`, `MemoryVaultModal`, `PromptLibraryModal`, `SettingsModal`, `ImportExportModal`, `ShortcutsModal`, `LightboxModal`), `diagnostics/DiagnosticsHUD.tsx`.
