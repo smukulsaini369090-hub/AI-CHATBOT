@@ -48,7 +48,7 @@ describe("Security & validators", () => {
     expect(bad.success).toBe(false);
 
     const good = chatApiRequestSchema.safeParse({
-      modelId: "gemini-2.5-flash",
+      modelId: "gemini-4-hydrogen",
       messages: [{ role: "user", text: "Hello" }],
     });
     expect(good.success).toBe(true);

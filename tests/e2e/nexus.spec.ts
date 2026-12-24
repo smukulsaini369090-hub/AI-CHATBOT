@@ -23,7 +23,7 @@ test.describe("Nexus AI 3D v2.0 E2E", () => {
   }) => {
     await page.route("**/api/chat", async (route) => {
       const sse = [
-        `event: meta\ndata: ${JSON.stringify({ type: "meta", requestId: "r1", model: "gemini-2.5-flash", thinkingSupported: true, searchSupported: true })}\n\n`,
+        `event: meta\ndata: ${JSON.stringify({ type: "meta", requestId: "r1", model: "gemini-4-hydrogen", thinkingSupported: true, searchSupported: true })}\n\n`,
         `event: thought\ndata: ${JSON.stringify({ type: "thought", text: "Checking key constraints first." })}\n\n`,
         `event: token\ndata: ${JSON.stringify({ type: "token", text: "I was engineered by Mukul Saini, powered by the Google Gemini API." })}\n\n`,
         `event: grounding\ndata: ${JSON.stringify({ type: "grounding", metadata: { queries: ["nexus ai 3d"], sources: [{ id: 1, title: "Google AI", uri: "https://ai.google.dev", domain: "ai.google.dev" }], supports: [] } })}\n\n`,

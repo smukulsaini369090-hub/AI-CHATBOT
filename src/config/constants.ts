@@ -133,9 +133,9 @@ export const LANGUAGE_RULES = {
 } as const;
 
 export const THINKING_BUDGETS = {
-  off: { label: "Off", budget: 0, description: "Direct response, lowest latency." },
-  low: { label: "Low", budget: 1024, description: "Quick sanity checks (~1k thought tokens)." },
-  medium: { label: "Medium", budget: 4096, description: "Balanced reasoning (~4k thought tokens)." },
-  high: { label: "High", budget: 12288, description: "Deep multi-step reasoning (~12k thought tokens)." },
-  auto: { label: "Auto", budget: -1, description: "Model adapts reasoning depth automatically." },
+  off: { label: "Off / Min", budget: 0, description: "Minimal reasoning for lowest latency." },
+  low: { label: "Low", budget: 1024, description: "Light reasoning (thinkingLevel: LOW)." },
+  medium: { label: "Medium", budget: 4096, description: "Balanced reasoning (thinkingLevel: MEDIUM)." },
+  high: { label: "High", budget: 12288, description: "Deep multi-step reasoning (thinkingLevel: HIGH)." },
+  auto: { label: "Auto", budget: -1, description: "Model selects optimal thinking depth." },
 } as const;

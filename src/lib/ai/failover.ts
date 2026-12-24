@@ -1,7 +1,8 @@
 import { LIMITS } from "@/config/constants";
 import { DEFAULT_FAILOVER_ORDER, resolveModel } from "@/config/models";
+import { isModelDeprecated } from "@/lib/ai/model-capabilities";
 import { redactSecrets } from "@/lib/utils/rate-limiter";
-import type { FailoverAttempt } from "@/types";
+import type { FailoverAttempt, ModelDefinition } from "@/types";
 
 export interface ClassifiedError {
   retryable: boolean;
@@ -176,6 +177,7 @@ export interface FailoverQueueOptions {
   primaryModelId: string;
   autoFailover: boolean;
   customFallbackIds?: string[];
+  syncedModels?: ModelDefinition[];
   requiresVision: boolean;
   requiresPdf: boolean;
   requiresAudio: boolean;
@@ -183,8 +185,8 @@ export interface FailoverQueueOptions {
 }
 
 /**
- * Build capability-matched ordered failover queue, deprioritizing models currently
- * in circuit-breaker cooldown unless every candidate is cooling down.
+ * Build capability-matched ordered failover queue of active models, deprioritizing
+ * models currently in circuit-breaker cooldown unless every candidate is cooling down.
  */
 export function buildFailoverQueue(opts: FailoverQueueOptions): string[] {
   if (!opts.autoFailover) {
@@ -192,21 +194,21 @@ export function buildFailoverQueue(opts: FailoverQueueOptions): string[] {
   }
 
   const baseOrder = [
-    opts.primaryModelId,
-    ...(opts.customFallbackIds ?? []),
+    ...(isModelDeprecated(opts.primaryModelId) ? [] : [opts.primaryModelId]),
+    ...(opts.customFallbackIds ?? []).filter((id) => !isModelDeprecated(id)),
     ...DEFAULT_FAILOVER_ORDER,
   ];
 
   const unique = Array.from(new Set(baseOrder.filter(Boolean)));
   const compatible = unique.filter((id) => {
-    const def = resolveModel(id);
+    const def = resolveModel(id, [], opts.syncedModels ?? []);
     if (opts.requiresVision && !def.supportsVision) return false;
     if (opts.requiresPdf && !def.supportsPdf) return false;
     if (opts.requiresAudio && !def.supportsAudio) return false;
     return true;
   });
 
-  const candidates = compatible.length > 0 ? compatible : [opts.primaryModelId];
+  const candidates = compatible.length > 0 ? compatible : [...DEFAULT_FAILOVER_ORDER];
   if (opts.ignoreCooldowns) return candidates;
 
   const healthy = candidates.filter((id) => !isModelCoolingDown(id));

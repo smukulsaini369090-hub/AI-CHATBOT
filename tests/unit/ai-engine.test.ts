@@ -25,29 +25,44 @@ describe("Transactional failover queue", () => {
     expect(classifyGeminiError(new Error("503 UNAVAILABLE overloaded")).retryable).toBe(true);
   });
 
-  it("deprioritizes cooled-down models in failover queue", () => {
-    markModelCooldown("gemini-2.5-flash", 60_000);
+  it("deprioritizes cooled-down active models in failover queue", () => {
+    markModelCooldown("gemini-4-hydrogen", 60_000);
     const queue = buildFailoverQueue({
-      primaryModelId: "gemini-2.5-flash",
+      primaryModelId: "gemini-4-hydrogen",
       autoFailover: true,
       requiresVision: false,
       requiresPdf: false,
       requiresAudio: false,
     });
-    expect(queue[0]).not.toBe("gemini-2.5-flash");
-    expect(queue[queue.length - 1]).toBe("gemini-2.5-flash");
+    expect(queue[0]).not.toBe("gemini-4-hydrogen");
+    expect(queue[queue.length - 1]).toBe("gemini-4-hydrogen");
+  });
+
+  it("drops deprecated models when autoFailover=true", () => {
+    const queue = buildFailoverQueue({
+      primaryModelId: "gemini-2.5-flash-lite",
+      autoFailover: true,
+      customFallbackIds: ["gemini-3.7-flash", "gemini-4-argon", "gemini-3.8-flash"],
+      requiresVision: false,
+      requiresPdf: false,
+      requiresAudio: false,
+    });
+    expect(queue).not.toContain("gemini-2.5-flash-lite");
+    expect(queue).not.toContain("gemini-3.7-flash");
+    expect(queue).not.toContain("gemini-4-argon");
+    expect(queue[0]).toBe("gemini-3.8-flash");
   });
 
   it("respects autoFailover=false", () => {
     expect(
       buildFailoverQueue({
-        primaryModelId: "gemini-2.5-pro",
+        primaryModelId: "gemini-4-carbon",
         autoFailover: false,
         requiresVision: true,
         requiresPdf: false,
         requiresAudio: false,
       }),
-    ).toEqual(["gemini-2.5-pro"]);
+    ).toEqual(["gemini-4-carbon"]);
   });
 });
 
@@ -87,7 +102,7 @@ describe("SSE multibyte stream decoder", () => {
 describe("Grounding metadata normalizer", () => {
   it("sanitizes unsafe URLs and deduplicates sources", () => {
     const normalized = normalizeGroundingMetadata({
-      webSearchQueries: ["gemini 2.5 flash", "gemini 2.5 flash"],
+      webSearchQueries: ["gemini 4 hydrogen", "gemini 4 hydrogen"],
       groundingChunks: [
         { web: { uri: "https://ai.google.dev/docs", title: "Google AI Docs" } },
         { web: { uri: "javascript:alert(1)", title: "Evil" } },
@@ -95,12 +110,12 @@ describe("Grounding metadata normalizer", () => {
       ],
       groundingSupports: [
         {
-          segment: { text: "Gemini 2.5 supports thinking budgets.", startIndex: 0, endIndex: 37 },
+          segment: { text: "Gemini 4 Hydrogen supports thinkingLevel.", startIndex: 0, endIndex: 41 },
           groundingChunkIndices: [0, 1],
         },
       ],
     });
-    expect(normalized?.queries).toEqual(["gemini 2.5 flash"]);
+    expect(normalized?.queries).toEqual(["gemini 4 hydrogen"]);
     expect(normalized?.sources).toHaveLength(1);
     expect(normalized?.sources[0]?.uri).toBe("https://ai.google.dev/docs");
     expect(normalized?.supports[0]?.sourceIndices).toEqual([1]);

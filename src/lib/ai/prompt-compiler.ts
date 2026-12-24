@@ -156,5 +156,10 @@ export function serializeMessagesForGemini(messages: ChatPayloadMessage[]): Gemi
     }
   }
 
+  // Gemini 3.5+ / 3.8 / 4 forbid prefilled trailing model turns — always end on user
+  while (turns.length > 0 && turns[turns.length - 1]?.role !== "user") {
+    turns.pop();
+  }
+
   return turns;
 }

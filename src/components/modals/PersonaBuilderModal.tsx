@@ -166,7 +166,7 @@ export function PersonaBuilderModal() {
                 />
                 Enable Web Search by default
               </label>
-              <span className="font-mono text-[11px] text-[var(--text-muted)]">Temp {temperature}</span>
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">Temp {temperature} (legacy)</span>
             </div>
             <input
               type="range"

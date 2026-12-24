@@ -13,6 +13,11 @@ import {
   type KeyBackend,
 } from "@/lib/ai/client";
 import { classifyGeminiError } from "@/lib/ai/failover";
+import {
+  buildGenerateConfig,
+  isConfigRejectedError,
+  stripOptionalConfig,
+} from "@/lib/ai/model-capabilities";
 import { fetchLiveGeminiModels, normalizeAndRankModels } from "@/lib/ai/model-sync";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
 import type { KeyHealthStatus, ModelDefinition } from "@/types";
@@ -59,12 +64,13 @@ interface TestedKeyResult {
  * POST /api/health — Fully automatic key verification + live best-model discovery.
  *
  * For every key in the pool:
- *   1. Calls `ai.models.list()` to discover the EXACT live Gemini models enabled for THAT key
- *      (never relies on hardcoded retired models like gemini-2.5-flash-lite!).
+ *   1. Calls `ai.models.list()` to discover the EXACT active Gemini models enabled for THAT key
+ *      (retired/deprecated models are permanently filtered out!).
  *   2. Ranks the live models automatically (Default / Reasoning / Fast).
- *   3. Probes the top live candidates with a fast 6s timeout until a real working model replies OK.
- *   4. Returns the verified working model + full synced model list in ONE round-trip so the
- *      client immediately auto-switches with zero manual sync clicks.
+ *   3. Probes the top live candidates starting with `recommendedDefault` using a model-safe
+ *      config (`thinkingLevel: LOW/MINIMAL`, zero deprecated `temperature`/`topP`/`topK`).
+ *   4. Promotes the FIRST actually verified working model and returns the full synced list
+ *      in ONE round-trip so the client immediately auto-switches with zero manual sync clicks.
  */
 export async function POST(request: Request): Promise<Response> {
   const requestId = crypto.randomUUID();
@@ -122,8 +128,8 @@ export async function POST(request: Request): Promise<Response> {
       }
       discoveredCandidates = Array.from(
         new Set([
-          ranked.recommendedFast,
           ranked.recommendedDefault,
+          ranked.recommendedFast,
           ranked.recommendedReasoning,
           ...ranked.models.slice(0, 5).map((m) => m.id),
         ]),
@@ -169,27 +175,29 @@ export async function POST(request: Request): Promise<Response> {
       let backendRejectedKey = false;
 
       for (const model of probeModels) {
+        const probeConfig = buildGenerateConfig({
+          modelId: model,
+          maxOutputTokens: 32,
+          thinkingEffort: "off",
+          includeThoughts: false,
+          abortSignal: AbortSignal.timeout(8_000),
+        });
         try {
-          await ai.models.generateContent({
-            model,
-            contents: "OK",
-            config: {
-              maxOutputTokens: 4,
-              temperature: 0,
-              abortSignal: AbortSignal.timeout(6_000),
-            },
-          });
-          setKeyBackend(keyEntry.key, backend);
-          // Promote the actually verified working model to default if bestSync picked a 404/429 one
-          if (bestSync) {
-            bestSync = {
-              ...bestSync,
-              models: bestSync.models.map((m) => ({
-                ...m,
-                isDefault: m.id === (bestSync!.recommendedDefault === model ? model : bestSync!.recommendedDefault),
-              })),
-            };
+          try {
+            await ai.models.generateContent({
+              model,
+              contents: "OK",
+              config: probeConfig,
+            });
+          } catch (cfgErr) {
+            if (!isConfigRejectedError(cfgErr)) throw cfgErr;
+            await ai.models.generateContent({
+              model,
+              contents: "OK",
+              config: stripOptionalConfig(probeConfig),
+            });
           }
+          setKeyBackend(keyEntry.key, backend);
           results.push({
             id: keyEntry.id,
             label: keyEntry.label,
@@ -277,11 +285,19 @@ export async function POST(request: Request): Promise<Response> {
       ? firstFailure.statusCode
       : 401;
 
-  // Ensure recommendedDefault prefers the verified working model if different
-  const verifiedDefault =
-    firstOk?.model && bestSync && !bestSync.models.some((m) => m.id === bestSync!.recommendedDefault)
-      ? firstOk.model
-      : bestSync?.recommendedDefault ?? firstOk?.model;
+  // Always promote the actually verified working model as default when the top pick failed
+  const verifiedDefault = firstOk?.model ?? bestSync?.recommendedDefault;
+  const promotedSync =
+    bestSync && verifiedDefault
+      ? {
+          ...bestSync,
+          recommendedDefault: verifiedDefault,
+          models: bestSync.models.map((m) => ({
+            ...m,
+            isDefault: m.id === verifiedDefault,
+          })),
+        }
+      : bestSync;
 
   return Response.json(
     {
@@ -301,14 +317,14 @@ export async function POST(request: Request): Promise<Response> {
               message: firstFailure?.error ?? "API key test failed.",
             },
           }),
-      ...(bestSync
+      ...(promotedSync
         ? {
-            syncedModels: bestSync.models,
-            recommendedDefault: verifiedDefault ?? bestSync.recommendedDefault,
-            recommendedReasoning: bestSync.recommendedReasoning,
-            recommendedFast: bestSync.recommendedFast,
-            syncedAt: bestSync.syncedAt,
-            totalModelsFound: bestSync.totalFound,
+            syncedModels: promotedSync.models,
+            recommendedDefault: promotedSync.recommendedDefault,
+            recommendedReasoning: promotedSync.recommendedReasoning,
+            recommendedFast: promotedSync.recommendedFast,
+            syncedAt: promotedSync.syncedAt,
+            totalModelsFound: promotedSync.totalFound,
           }
         : {}),
       results,

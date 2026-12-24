@@ -10,6 +10,11 @@ import {
   verifyAccessPasscode,
 } from "@/lib/ai/client";
 import { buildRotationPlan, classifyGeminiError } from "@/lib/ai/failover";
+import {
+  buildGenerateConfig,
+  isConfigRejectedError,
+  stripOptionalConfig,
+} from "@/lib/ai/model-capabilities";
 import { syncModelsWithKeyPool } from "@/lib/ai/model-sync";
 import { checkRateLimit, getClientIp, logServerEvent } from "@/lib/utils/rate-limiter";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
@@ -69,7 +74,7 @@ export async function POST(request: Request): Promise<Response> {
     LANGUAGE_RULES[languageMode].instruction,
   ].join(" ");
 
-  let models = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"];
+  let models = ["gemini-3.5-flash-lite", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-flash-latest"];
   try {
     const live = await syncModelsWithKeyPool(keys, false);
     if (live.models.length > 0) {
@@ -94,16 +99,30 @@ export async function POST(request: Request): Promise<Response> {
         const backend = backends[bIdx]!;
         try {
           const ai = createGeminiClient(slot.key.key, backend);
-          const result = await ai.models.generateContent({
-            model: slot.model,
-            contents: prompt,
-            config: {
-              systemInstruction,
-              temperature: 0.4,
-              maxOutputTokens: 1024,
-              abortSignal: AbortSignal.timeout(15_000),
-            },
+          const config = buildGenerateConfig({
+            modelId: slot.model,
+            systemInstruction,
+            temperature: 0.4,
+            maxOutputTokens: 1024,
+            thinkingEffort: "off",
+            includeThoughts: false,
+            abortSignal: AbortSignal.timeout(15_000),
           });
+          let result;
+          try {
+            result = await ai.models.generateContent({
+              model: slot.model,
+              contents: prompt,
+              config,
+            });
+          } catch (cfgErr) {
+            if (!isConfigRejectedError(cfgErr)) throw cfgErr;
+            result = await ai.models.generateContent({
+              model: slot.model,
+              contents: prompt,
+              config: stripOptionalConfig(config),
+            });
+          }
           setKeyBackend(slot.key.key, backend);
           enhanced = (result.text ?? "").trim();
           primaryOpenErr = undefined;

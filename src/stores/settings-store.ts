@@ -2,7 +2,12 @@
 
 import { create } from "zustand";
 import { STORAGE_KEYS } from "@/config/constants";
-import { DEFAULT_MODEL_ID } from "@/config/models";
+import {
+  DEFAULT_FAST_MODEL_ID,
+  DEFAULT_MODEL_ID,
+  DEFAULT_REASONING_MODEL_ID,
+} from "@/config/models";
+import { isModelDeprecated } from "@/lib/ai/model-capabilities";
 import {
   addByokKeysToVault,
   clearByokVault,
@@ -64,8 +69,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   syncedModels: [],
   lastModelSyncAt: 0,
   recommendedDefaultModelId: DEFAULT_MODEL_ID,
-  recommendedReasoningModelId: "gemini-3.5-pro",
-  recommendedFastModelId: "gemini-3.5-flash-lite",
+  recommendedReasoningModelId: DEFAULT_REASONING_MODEL_ID,
+  recommendedFastModelId: DEFAULT_FAST_MODEL_ID,
   customInstructions: {
     enabled: true,
     aboutUser: "",
@@ -223,6 +228,26 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         ...(stored?.customInstructions ?? {}),
       },
     };
+    // Purge any retired/deprecated model IDs cached from earlier sessions
+    const cleanedSynced = (merged.syncedModels ?? []).filter((m) => !isModelDeprecated(m.id));
+    if (cleanedSynced.length !== (merged.syncedModels ?? []).length) {
+      merged.syncedModels = cleanedSynced;
+      merged.lastModelSyncAt = 0;
+    }
+    if (isModelDeprecated(merged.recommendedDefaultModelId)) {
+      merged.recommendedDefaultModelId = cleanedSynced[0]?.id ?? DEFAULT_MODEL_ID;
+      merged.lastModelSyncAt = 0;
+    }
+    if (isModelDeprecated(merged.recommendedReasoningModelId)) {
+      merged.recommendedReasoningModelId = DEFAULT_REASONING_MODEL_ID;
+    }
+    if (isModelDeprecated(merged.recommendedFastModelId)) {
+      merged.recommendedFastModelId = DEFAULT_FAST_MODEL_ID;
+    }
+    if (isModelDeprecated(merged.defaultModelId)) {
+      merged.defaultModelId = merged.recommendedDefaultModelId;
+      merged.lastModelSyncAt = 0;
+    }
     applyThemeAttributes(merged);
 
     const derived =

@@ -481,6 +481,11 @@ export function SettingsModal() {
                     />
                   </label>
                 </div>
+                <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  Gemini 4, 3.8 Flash, and 3.5 Flash-Lite auto-manage decoding. Nexus omits deprecated{" "}
+                  <code>temperature</code> / <code>topP</code> / <code>topK</code> and uses{" "}
+                  <code>thinkingLevel</code> on those models to prevent HTTP 400 errors.
+                </p>
 
                 <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
                   <div className="font-semibold text-[var(--text-primary)]">Add Custom Gemini Model ID</div>
@@ -488,7 +493,7 @@ export function SettingsModal() {
                     <input
                       value={customModelId}
                       onChange={(e) => setCustomModelId(e.target.value)}
-                      placeholder="gemini-3-flash-preview"
+                      placeholder="gemini-4-hydrogen"
                       className="h-9 flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 font-mono outline-none"
                     />
                     <input

@@ -138,7 +138,7 @@ export function TopBar() {
                     Auto-Router
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Routes quick pings to Flash-Lite and hard coding to Pro.
+                    Routes quick pings to Flash-Lite and hard coding to Carbon/Neon.
                   </div>
                 </div>
                 <span

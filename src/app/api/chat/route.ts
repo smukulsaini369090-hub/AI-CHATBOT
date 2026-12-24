@@ -1,4 +1,4 @@
-import { CORE_IDENTITY_RULE, LIMITS, THINKING_BUDGETS } from "@/config/constants";
+import { CORE_IDENTITY_RULE, LIMITS } from "@/config/constants";
 import { resolveModel, selectAutoRoutedModel } from "@/config/models";
 import {
   createGeminiClient,
@@ -26,6 +26,12 @@ import {
   normalizeGroundingMetadata,
   type RawGeminiGroundingMetadata,
 } from "@/lib/ai/grounding";
+import {
+  buildGenerateConfig,
+  isConfigRejectedError,
+  isModelDeprecated,
+  stripOptionalConfig,
+} from "@/lib/ai/model-capabilities";
 import { syncModelsWithKeyPool } from "@/lib/ai/model-sync";
 import { serializeMessagesForGemini } from "@/lib/ai/prompt-compiler";
 import {
@@ -48,7 +54,7 @@ import {
   isAllowedOrigin,
 } from "@/lib/utils/security";
 import { chatApiRequestSchema, verifyMagicBytes } from "@/lib/utils/validators";
-import type { GroundingMetadata, TokenUsage } from "@/types";
+import type { GroundingMetadata, ModelDefinition, TokenUsage } from "@/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -182,9 +188,10 @@ export async function POST(request: Request): Promise<Response> {
     }
   }
 
-  // Auto-discover live models enabled for this key pool (cached 5m) so retired IDs
-  // like gemini-2.5-flash-lite are automatically upgraded without user clicks.
-  let liveFallbackIds = body.fallbackModelIds ?? [];
+  // Auto-discover active live models enabled for this key pool (cached 5m) so any
+  // retired/deprecated model ID is automatically upgraded without user clicks.
+  let liveModels: ModelDefinition[] = [];
+  let liveFallbackIds = (body.fallbackModelIds ?? []).filter((id) => !isModelDeprecated(id));
   let effectivePrimaryModel = body.modelId;
   let autoSwitchedBestModel = false;
   let bestDefaultId: string | undefined;
@@ -194,6 +201,7 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const liveSync = await syncModelsWithKeyPool(rawKeyPool, false);
     if (liveSync.models.length > 0) {
+      liveModels = liveSync.models;
       bestDefaultId = liveSync.recommendedDefault;
       bestReasoningId = liveSync.recommendedReasoning;
       bestFastId = liveSync.recommendedFast;
@@ -207,13 +215,13 @@ export async function POST(request: Request): Promise<Response> {
           ...liveFallbackIds,
         ]),
       );
-      if (!liveSet.has(effectivePrimaryModel)) {
+      if (isModelDeprecated(effectivePrimaryModel) || !liveSet.has(effectivePrimaryModel)) {
         effectivePrimaryModel = liveSync.recommendedDefault;
         autoSwitchedBestModel = true;
       }
     }
   } catch {
-    // Non-fatal: continue with built-in failover queue; actual request surfaces any auth error
+    // Non-fatal: continue with built-in active failover queue; actual request surfaces any auth error
   }
 
   const lastUserPrompt = [...body.messages].reverse().find((m) => m.role === "user")?.text ?? "";
@@ -234,6 +242,7 @@ export async function POST(request: Request): Promise<Response> {
     primaryModelId: effectivePrimaryModel,
     autoFailover: body.autoFailover ?? true,
     customFallbackIds: liveFallbackIds,
+    syncedModels: liveModels,
     requiresVision,
     requiresPdf,
     requiresAudio,
@@ -321,37 +330,26 @@ export async function POST(request: Request): Promise<Response> {
           activeKey = candidateSlot.key;
           attemptCounter += 1;
 
-          const modelDef = resolveModel(activeModel);
+          const modelDef = resolveModel(activeModel, [], liveModels);
           const thinkingSupported = modelDef.supportsThinking;
           const searchSupported = modelDef.supportsSearchGrounding;
-          const thinkingBudget = THINKING_BUDGETS[body.thinkingEffort].budget;
 
-          const config: Record<string, unknown> = {
+          const config = buildGenerateConfig({
+            modelId: activeModel,
             systemInstruction,
             temperature: body.temperature,
             topP: body.topP,
-            ...(body.topK !== undefined ? { topK: body.topK } : {}),
-            ...(body.maxOutputTokens !== undefined ? { maxOutputTokens: body.maxOutputTokens } : {}),
-            ...(body.stopSequences?.length ? { stopSequences: body.stopSequences } : {}),
-            ...(body.seed !== undefined ? { seed: body.seed } : {}),
-            ...(body.jsonMode ? { responseMimeType: "application/json" } : {}),
+            topK: body.topK,
+            maxOutputTokens: body.maxOutputTokens,
+            thinkingEffort: body.thinkingEffort,
+            thinkingSupported,
+            searchEnabled: body.searchEnabled,
+            searchSupported,
+            jsonMode: body.jsonMode,
+            stopSequences: body.stopSequences,
+            seed: body.seed,
             abortSignal: abortController.signal,
-          };
-
-          if (body.searchEnabled && searchSupported && !body.jsonMode) {
-            config.tools = [{ googleSearch: {} }];
-          }
-
-          if (thinkingSupported && body.thinkingEffort !== "off") {
-            config.thinkingConfig = {
-              includeThoughts: true,
-              thinkingBudget,
-            };
-          } else if (thinkingSupported && body.thinkingEffort === "off") {
-            config.thinkingConfig = {
-              thinkingBudget: 0,
-            };
-          }
+          });
 
           safeEnqueue(
             formatSseEvent({
@@ -395,11 +393,21 @@ export async function POST(request: Request): Promise<Response> {
               const backend = candidateBackends[bIdx]!;
               try {
                 const ai = createGeminiClient(activeKey.key, backend);
-                responseStream = await ai.models.generateContentStream({
-                  model: activeModel,
-                  contents: geminiContents,
-                  config,
-                });
+                try {
+                  responseStream = await ai.models.generateContentStream({
+                    model: activeModel,
+                    contents: geminiContents,
+                    config,
+                  });
+                } catch (cfgErr) {
+                  if (!isConfigRejectedError(cfgErr)) throw cfgErr;
+                  // Auto-recover from future model parameter schema changes
+                  responseStream = await ai.models.generateContentStream({
+                    model: activeModel,
+                    contents: geminiContents,
+                    config: stripOptionalConfig(config),
+                  });
+                }
                 winningBackend = backend;
                 setKeyBackend(activeKey.key, backend);
                 streamOpened = true;

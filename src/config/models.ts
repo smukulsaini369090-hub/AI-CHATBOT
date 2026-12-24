@@ -1,18 +1,20 @@
 import type { ModelDefinition } from "@/types";
+import { isModelDeprecated } from "@/lib/ai/model-capabilities";
 
 /**
- * Fallback Gemini Model Registry used only before a live API key connects.
- * Once any Gemini API key is saved, Nexus AI automatically discovers and
- * ranks live models from Google `models.list()` and switches to the best
- * verified working model with zero manual clicks.
+ * Active Late-2026 Gemini Model Registry used before a live API key connects.
+ * All retired/deprecated models (1.x, 2.0, 2.5, 3.5-flash, 3.5-pro, 3.7-flash,
+ * 4-argon, 4-live) are permanently excluded.
+ * Once any Gemini API key is saved, Nexus AI automatically discovers and ranks
+ * live models from Google `models.list()` and promotes the verified best model.
  */
 export const BUILT_IN_MODELS: readonly ModelDefinition[] = [
   {
-    id: "gemini-3.5-flash",
-    label: "Gemini 3.5 Flash",
+    id: "gemini-4-hydrogen",
+    label: "Gemini 4 Hydrogen",
     provider: "gemini",
     category: "recommended",
-    description: "Default balanced flagship for fast chat, multimodal vision, grounding, and thinking.",
+    description: "Flagship efficiency engine for everyday coding, multimodal vision, web grounding, and agentic tasks.",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     supportsVision: true,
@@ -25,11 +27,27 @@ export const BUILT_IN_MODELS: readonly ModelDefinition[] = [
     isDefault: true,
   },
   {
+    id: "gemini-3.8-flash",
+    label: "Gemini 3.8 Flash",
+    provider: "gemini",
+    category: "recommended",
+    description: "High-intelligence Flash tier built for software engineering, structured workflows, and speed.",
+    contextWindow: 1_048_576,
+    maxOutputTokens: 65_536,
+    supportsVision: true,
+    supportsPdf: true,
+    supportsAudio: true,
+    supportsThinking: true,
+    supportsSearchGrounding: true,
+    speedTier: "fast",
+    costTier: "free-friendly",
+  },
+  {
     id: "gemini-3.5-flash-lite",
     label: "Gemini 3.5 Flash-Lite",
     provider: "gemini",
     category: "fast",
-    description: "Ultra-low latency model ideal for quick replies, high-volume free-tier use, and checks.",
+    description: "Ultra-low latency, free-tier friendly model replacing deprecated 2.5 Flash/Lite.",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     supportsVision: true,
@@ -41,11 +59,27 @@ export const BUILT_IN_MODELS: readonly ModelDefinition[] = [
     costTier: "free-friendly",
   },
   {
-    id: "gemini-3.5-pro",
-    label: "Gemini 3.5 Pro",
+    id: "gemini-4-neon",
+    label: "Gemini 4 Neon",
     provider: "gemini",
     category: "reasoning",
-    description: "Flagship reasoning engine for architecture, debugging, math, and long-context synthesis.",
+    description: "Frontier mid-tier reasoning model for complex software architecture, science, and multi-step problems.",
+    contextWindow: 1_048_576,
+    maxOutputTokens: 65_536,
+    supportsVision: true,
+    supportsPdf: true,
+    supportsAudio: true,
+    supportsThinking: true,
+    supportsSearchGrounding: true,
+    speedTier: "balanced",
+    costTier: "standard",
+  },
+  {
+    id: "gemini-4-carbon",
+    label: "Gemini 4 Carbon",
+    provider: "gemini",
+    category: "reasoning",
+    description: "Deepest long-horizon reasoning flagship replacing deprecated Gemini 4 Argon.",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     supportsVision: true,
@@ -61,39 +95,7 @@ export const BUILT_IN_MODELS: readonly ModelDefinition[] = [
     label: "Gemini Flash (Latest)",
     provider: "gemini",
     category: "recommended",
-    description: "Google's rolling latest Flash alias automatically pointing to current GA Flash.",
-    contextWindow: 1_048_576,
-    maxOutputTokens: 65_536,
-    supportsVision: true,
-    supportsPdf: true,
-    supportsAudio: true,
-    supportsThinking: true,
-    supportsSearchGrounding: true,
-    speedTier: "fast",
-    costTier: "free-friendly",
-  },
-  {
-    id: "gemini-3-flash-preview",
-    label: "Gemini 3 Flash (Preview)",
-    provider: "gemini",
-    category: "preview",
-    description: "Preview Flash model for coding and multimodal speed.",
-    contextWindow: 1_048_576,
-    maxOutputTokens: 65_536,
-    supportsVision: true,
-    supportsPdf: true,
-    supportsAudio: true,
-    supportsThinking: true,
-    supportsSearchGrounding: true,
-    speedTier: "fast",
-    costTier: "standard",
-  },
-  {
-    id: "gemini-2.5-flash",
-    label: "Gemini 2.5 Flash (Legacy)",
-    provider: "gemini",
-    category: "fast",
-    description: "Legacy fallback retained strictly for older keys that still allow 2.5.",
+    description: "Google's rolling Flash alias automatically resolving to the current active GA Flash model.",
     contextWindow: 1_048_576,
     maxOutputTokens: 65_536,
     supportsVision: true,
@@ -106,16 +108,18 @@ export const BUILT_IN_MODELS: readonly ModelDefinition[] = [
   },
 ] as const;
 
-export const DEFAULT_MODEL_ID = "gemini-3.5-flash";
+export const DEFAULT_MODEL_ID = "gemini-4-hydrogen";
+export const DEFAULT_REASONING_MODEL_ID = "gemini-4-carbon";
+export const DEFAULT_FAST_MODEL_ID = "gemini-3.5-flash-lite";
 
-/** Ordered fallback cascade used when live discovery isn't cached yet. */
+/** Ordered active fallback cascade used when live discovery isn't cached yet. */
 export const DEFAULT_FAILOVER_ORDER: readonly string[] = [
-  "gemini-3.5-flash",
+  "gemini-4-hydrogen",
+  "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
   "gemini-flash-latest",
-  "gemini-3-flash-preview",
-  "gemini-3.5-pro",
-  "gemini-2.5-flash",
+  "gemini-4-neon",
+  "gemini-4-carbon",
 ] as const;
 
 export function getAllModels(
@@ -124,11 +128,11 @@ export function getAllModels(
 ): ModelDefinition[] {
   const seen = new Set<string>();
   const result: ModelDefinition[] = [];
-  // When live synced models exist, show ONLY live synced models + user custom models
-  // (never pollute the picker with dead/unavailable fallback IDs).
+  // When live synced models exist, show ONLY active live synced models + user custom models.
+  const activeSynced = syncedModels.filter((m) => !isModelDeprecated(m.id));
   const source =
-    syncedModels.length > 0
-      ? [...syncedModels, ...customModels]
+    activeSynced.length > 0
+      ? [...activeSynced, ...customModels]
       : [...BUILT_IN_MODELS, ...customModels];
 
   for (const m of source) {
@@ -155,7 +159,7 @@ export function resolveModel(
 }
 
 /**
- * Deterministic auto-router heuristic that prefers live discovered best picks
+ * Deterministic auto-router heuristic preferring live discovered active picks
  * (`recommendedDefault`, `recommendedReasoning`, `recommendedFast`).
  */
 export function selectAutoRoutedModel(input: {
@@ -168,8 +172,8 @@ export function selectAutoRoutedModel(input: {
   bestFastId?: string;
 }): string {
   const defaultId = input.bestDefaultId || DEFAULT_MODEL_ID;
-  const reasoningId = input.bestReasoningId || "gemini-3.5-pro";
-  const fastId = input.bestFastId || "gemini-3.5-flash-lite";
+  const reasoningId = input.bestReasoningId || DEFAULT_REASONING_MODEL_ID;
+  const fastId = input.bestFastId || DEFAULT_FAST_MODEL_ID;
 
   const text = input.promptText.trim().toLowerCase();
   if (input.deepResearch || input.thinkingEffort === "high") {
