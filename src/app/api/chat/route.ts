@@ -2,11 +2,16 @@ import { CORE_IDENTITY_RULE, LIMITS, THINKING_BUDGETS } from "@/config/constants
 import { resolveModel, selectAutoRoutedModel } from "@/config/models";
 import {
   createGeminiClient,
-  resolveGeminiApiKey,
+  markKeyCooldown,
+  markKeyModelCooldown,
+  prioritizeHealthyKeys,
+  resolveGeminiApiKeys,
   verifyAccessPasscode,
+  type ResolvedApiKey,
 } from "@/lib/ai/client";
 import {
   buildFailoverQueue,
+  buildRotationPlan,
   classifyGeminiError,
   createFailoverAttempt,
   getBackoffDelayMs,
@@ -88,12 +93,12 @@ export async function POST(request: Request): Promise<Response> {
     );
   }
 
-  const resolvedKey = resolveGeminiApiKey(request.headers);
-  if (!resolvedKey) {
+  const rawKeyPool = resolveGeminiApiKeys(request.headers);
+  if (rawKeyPool.length === 0) {
     return createErrorResponse(
       401,
       "API_KEY_MISSING",
-      "No Gemini API key configured. Add GEMINI_API_KEY on the server or enter your personal key in Settings -> API Key Vault.",
+      "No Gemini API key configured. Add GEMINI_API_KEY / GEMINI_API_KEYS on the server or add keys in Settings -> API Key Vault.",
       requestId,
     );
   }
@@ -146,6 +151,7 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const body = validated.data;
+  const keyRotationEnabled = body.keyRotation ?? true;
 
   // Verify magic bytes on inline image/PDF binary payloads
   let requiresVision = false;
@@ -191,6 +197,17 @@ export async function POST(request: Request): Promise<Response> {
     requiresAudio,
   });
 
+  const orderedKeys = prioritizeHealthyKeys(rawKeyPool, effectivePrimaryModel);
+  const rotationPlan = buildRotationPlan<ResolvedApiKey>(
+    modelQueue,
+    orderedKeys,
+    keyRotationEnabled,
+  );
+
+  // Guard runaway attempts when user has 10 keys × 5 models
+  const maxAttempts = Math.min(rotationPlan.length, 24);
+  const boundedPlan = rotationPlan.slice(0, maxAttempts);
+
   const geminiContents = serializeMessagesForGemini(body.messages);
   if (geminiContents.length === 0) {
     return createErrorResponse(400, "EMPTY_MESSAGES", "Conversation requires at least one user message.", requestId);
@@ -207,6 +224,8 @@ export async function POST(request: Request): Promise<Response> {
   request.signal.addEventListener("abort", () => abortController.abort("client_disconnect"), {
     once: true,
   });
+
+  const firstKey = boundedPlan[0]?.key ?? rawKeyPool[0]!;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -227,11 +246,12 @@ export async function POST(request: Request): Promise<Response> {
       }, 15_000);
 
       let failoverCount = 0;
-      let activeModel = modelQueue[0] ?? effectivePrimaryModel;
+      let activeModel = boundedPlan[0]?.model ?? effectivePrimaryModel;
+      let activeKey = firstKey;
+      const deadKeyFingerprints = new Set<string>();
+      const deadModels = new Set<string>();
 
       try {
-        const ai = createGeminiClient(resolvedKey.key);
-
         if (body.deepResearch) {
           safeEnqueue(
             formatSseEvent({
@@ -243,14 +263,23 @@ export async function POST(request: Request): Promise<Response> {
         }
 
         let succeeded = false;
-        let lastErrorMessage = "All Gemini engines failed to respond.";
+        let lastErrorMessage = "All API keys and Gemini engines failed to respond.";
         let lastErrorCode = "GEMINI_ERROR";
         let lastStatusCode = 502;
+        let attemptCounter = 0;
 
-        for (let i = 0; i < modelQueue.length; i += 1) {
+        for (let i = 0; i < boundedPlan.length; i += 1) {
           if (abortController.signal.aborted) break;
 
-          activeModel = modelQueue[i] ?? effectivePrimaryModel;
+          const candidateSlot = boundedPlan[i]!;
+          if (deadKeyFingerprints.has(candidateSlot.key.fingerprint)) continue;
+          if (deadModels.has(candidateSlot.model)) continue;
+
+          activeModel = candidateSlot.model;
+          activeKey = candidateSlot.key;
+          attemptCounter += 1;
+
+          const ai = createGeminiClient(activeKey.key);
           const modelDef = resolveModel(activeModel);
           const thinkingSupported = modelDef.supportsThinking;
           const searchSupported = modelDef.supportsSearchGrounding;
@@ -288,6 +317,7 @@ export async function POST(request: Request): Promise<Response> {
               type: "meta",
               requestId,
               model: activeModel,
+              keyLabel: activeKey.label,
               resolvedFromAutoRouter: Boolean(body.autoRouter),
               thinkingSupported,
               searchSupported: Boolean(body.searchEnabled && searchSupported),
@@ -327,7 +357,6 @@ export async function POST(request: Request): Promise<Response> {
                 finishReason = String(candidate.finishReason);
               }
 
-              // Extract incremental Google Search grounding metadata
               const rawGrounding = candidate?.groundingMetadata as
                 | RawGeminiGroundingMetadata
                 | undefined;
@@ -337,7 +366,6 @@ export async function POST(request: Request): Promise<Response> {
                 safeEnqueue(formatSseEvent({ type: "grounding", metadata: mergedGrounding }));
               }
 
-              // Separate native `part.thought === true` vs. final answer (and XML <think> fallback)
               const parts = candidate?.content?.parts as
                 | readonly { text?: string; thought?: boolean }[]
                 | undefined;
@@ -380,7 +408,6 @@ export async function POST(request: Request): Promise<Response> {
               }
             }
 
-            // Flush any carried partial XML tag buffer
             const flushed = xmlSplitter.flush();
             if (flushed.thoughts) {
               emittedAnyOutput = true;
@@ -400,6 +427,16 @@ export async function POST(request: Request): Promise<Response> {
             if (!emittedAnyOutput && !finishReason) {
               throw new Error("503 Empty response stream received from model.");
             }
+
+            // Mark this key healthy for UI vault telemetry
+            safeEnqueue(
+              formatSseEvent({
+                type: "key_status",
+                keyLabel: activeKey.label,
+                masked: activeKey.masked,
+                status: "ok",
+              }),
+            );
 
             if (body.searchEnabled && searchSupported && !mergedGrounding) {
               safeEnqueue(
@@ -440,6 +477,7 @@ export async function POST(request: Request): Promise<Response> {
               latencyMs: Date.now() - startedAt,
               status: 200,
               failoverCount,
+              detail: activeKey.id,
             });
             succeeded = true;
             break;
@@ -455,33 +493,78 @@ export async function POST(request: Request): Promise<Response> {
             lastErrorCode = classified.code;
             lastStatusCode = classified.statusCode;
 
-            const hasNextModel = i < modelQueue.length - 1;
-            if (classified.isRateLimit || classified.statusCode === 503) {
+            if (classified.code === "INVALID_API_KEY") {
+              deadKeyFingerprints.add(activeKey.fingerprint);
+              markKeyCooldown(activeKey.key, 10 * 60_000, classified.code);
+              safeEnqueue(
+                formatSseEvent({
+                  type: "key_status",
+                  keyLabel: activeKey.label,
+                  masked: activeKey.masked,
+                  status: "invalid",
+                  statusCode: classified.statusCode,
+                  reason: classified.code,
+                }),
+              );
+            } else if (classified.isRateLimit) {
+              markKeyModelCooldown(activeKey.key, activeModel, 90_000, classified.code);
+              safeEnqueue(
+                formatSseEvent({
+                  type: "key_status",
+                  keyLabel: activeKey.label,
+                  masked: activeKey.masked,
+                  status: "rate_limited",
+                  statusCode: classified.statusCode,
+                  reason: classified.code,
+                }),
+              );
+            } else if (classified.code === "MODEL_NOT_FOUND") {
+              deadModels.add(activeModel);
               markModelCooldown(activeModel);
+            } else if (classified.statusCode === 503) {
+              markModelCooldown(activeModel, 30_000);
             }
 
             logServerEvent({
-              level: classified.retryable ? "warn" : "error",
+              level: classified.retryable || classified.code === "INVALID_API_KEY" ? "warn" : "error",
               event: "chat_attempt_failed",
               requestId,
               model: activeModel,
               status: classified.statusCode,
               failoverCount,
-              detail: classified.code,
+              detail: `${activeKey.id}:${classified.code}`,
             });
 
-            if (classified.retryable && hasNextModel) {
-              failoverCount += 1;
-              const nextModel = modelQueue[i + 1]!;
-              const attempt = createFailoverAttempt(activeModel, classified, emittedAnyOutput);
+            // Bad request parameters (400) won't succeed on another key or model
+            if (classified.code === "INVALID_ARGUMENT") {
+              break;
+            }
 
-              // Transactional buffer reset: never mix partial chunks from Model A with Model B
+            // Find the next viable (model, key) slot in the rotation plan
+            const nextSlot = boundedPlan
+              .slice(i + 1)
+              .find(
+                (slot) =>
+                  !deadKeyFingerprints.has(slot.key.fingerprint) &&
+                  !deadModels.has(slot.model),
+              );
+
+            if (nextSlot) {
+              failoverCount += 1;
+              const attempt = createFailoverAttempt(
+                activeModel,
+                classified,
+                emittedAnyOutput,
+                activeKey.label,
+              );
+
               if (emittedAnyOutput) {
                 safeEnqueue(
                   formatSseEvent({
                     type: "reset",
                     reason: classified.code,
-                    nextModel,
+                    nextModel: nextSlot.model,
+                    nextKeyLabel: nextSlot.key.label,
                   }),
                 );
               }
@@ -490,11 +573,12 @@ export async function POST(request: Request): Promise<Response> {
                 formatSseEvent({
                   type: "failover",
                   attempt,
-                  nextModel,
+                  nextModel: nextSlot.model,
+                  nextKeyLabel: nextSlot.key.label,
                 }),
               );
 
-              await sleepWithAbort(getBackoffDelayMs(i), abortController.signal);
+              await sleepWithAbort(getBackoffDelayMs(Math.min(attemptCounter - 1, 2)), abortController.signal);
               continue;
             }
 
@@ -555,7 +639,8 @@ export async function POST(request: Request): Promise<Response> {
     headers: {
       ...SSE_RESPONSE_HEADERS,
       "X-Request-Id": requestId,
-      "X-Key-Source": resolvedKey.source,
+      "X-Key-Source": firstKey.source,
+      "X-Key-Pool-Size": String(rawKeyPool.length),
       "X-RateLimit-Limit": String(rateLimit.limit),
       "X-RateLimit-Remaining": String(rateLimit.remaining),
     },

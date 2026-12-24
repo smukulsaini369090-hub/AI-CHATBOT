@@ -12,10 +12,12 @@ import {
   Moon,
   PanelLeft,
   PanelRight,
+  RefreshCw,
   Search,
   Sparkles,
   Sun,
 } from "lucide-react";
+import { toast } from "sonner";
 import { LANGUAGE_RULES } from "@/config/constants";
 import { getAllModels, resolveModel } from "@/config/models";
 import { cn } from "@/lib/utils/tokens";
@@ -35,6 +37,8 @@ export function TopBar() {
   const openModal = useUiStore((s) => s.openModal);
 
   const settings = useSettingsStore((s) => s.settings);
+  const syncingModels = useSettingsStore((s) => s.syncingModels);
+  const syncModelsFromApi = useSettingsStore((s) => s.syncModelsFromApi);
   const setTheme = useSettingsStore((s) => s.setTheme);
   const setLanguage = useSettingsStore((s) => s.setLanguage);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -58,10 +62,11 @@ export function TopBar() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
 
-  const allModels = getAllModels(settings.customModels);
+  const allModels = getAllModels(settings.customModels, settings.syncedModels);
   const activeModel = resolveModel(
     activeChat?.overrides?.modelId ?? composerModelId,
     settings.customModels,
+    settings.syncedModels,
   );
   const activeLang: LanguageMode = activeChat?.overrides?.languageMode ?? settings.defaultLanguage;
 
@@ -147,6 +152,31 @@ export function TopBar() {
 
               <DropdownMenu.Separator className="my-1 h-px bg-[var(--border-subtle)]" />
 
+              <DropdownMenu.Item
+                onSelect={(ev) => {
+                  ev.preventDefault();
+                  void syncModelsFromApi(true).then((res) => {
+                    if (res) {
+                      toast.success(`Synced ${res.totalFound} models • Best: ${res.recommendedDefault}`);
+                    } else {
+                      toast.error("Could not sync models. Check your API key.");
+                    }
+                  });
+                }}
+                className="mb-1 flex cursor-pointer items-center justify-between rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-[var(--accent-base)] outline-none transition hover:bg-[var(--accent-soft)]"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <RefreshCw className={cn("h-3 w-3", syncingModels && "animate-spin")} strokeWidth={1.75} />
+                  {syncingModels ? "Syncing live Gemini models..." : "Sync live best models"}
+                </span>
+                {settings.syncedModels.length > 0 && (
+                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                    {settings.syncedModels.length}
+                  </span>
+                )}
+              </DropdownMenu.Item>
+
+              <div className="max-h-72 overflow-y-auto">
               {allModels.map((m) => {
                 const selected = !settings.autoRouterEnabled && m.id === activeModel.id;
                 return (
@@ -183,6 +213,7 @@ export function TopBar() {
                   </DropdownMenu.Item>
                 );
               })}
+              </div>
             </DropdownMenu.Content>
           </DropdownMenu.Portal>
         </DropdownMenu.Root>

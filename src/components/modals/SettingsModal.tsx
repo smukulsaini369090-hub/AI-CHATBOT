@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   Cpu,
   Database,
   Eye,
   EyeOff,
   KeyRound,
   Palette,
+  RefreshCw,
   Settings,
   Shield,
   SlidersHorizontal,
@@ -16,12 +19,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { getAllModels } from "@/config/models";
-import { cn } from "@/lib/utils/tokens";
-import { isPlausibleGeminiApiKey } from "@/lib/utils/validators";
+import { cn, formatRelativeTime } from "@/lib/utils/tokens";
 import { useChatStore } from "@/stores/chat-store";
 import { useSettingsStore } from "@/stores/settings-store";
 import { useUiStore } from "@/stores/ui-store";
-import type { AccentHue, DensityMode, FontPreset, ThemeMode } from "@/types";
+import type { AccentHue, DensityMode, FontPreset, KeyHealthStatus, ThemeMode } from "@/types";
 
 const TABS = [
   { id: "general", label: "General", icon: Settings },
@@ -42,53 +44,84 @@ export function SettingsModal() {
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const resetDefaults = useSettingsStore((s) => s.resetDefaults);
   const serverKeyConfigured = useSettingsStore((s) => s.serverKeyConfigured);
+  const serverKeyCount = useSettingsStore((s) => s.serverKeyCount);
   const accessCodeRequired = useSettingsStore((s) => s.accessCodeRequired);
   const accessCode = useSettingsStore((s) => s.accessCode);
   const setAccessCode = useSettingsStore((s) => s.setAccessCode);
+  const byokKeysMeta = useSettingsStore((s) => s.byokKeysMeta);
   const byokMasked = useSettingsStore((s) => s.byokMasked);
-  const savePersonalApiKey = useSettingsStore((s) => s.savePersonalApiKey);
+  const testingKeys = useSettingsStore((s) => s.testingKeys);
+  const syncingModels = useSettingsStore((s) => s.syncingModels);
+  const addPersonalApiKeys = useSettingsStore((s) => s.addPersonalApiKeys);
+  const removePersonalApiKey = useSettingsStore((s) => s.removePersonalApiKey);
+  const togglePersonalApiKey = useSettingsStore((s) => s.togglePersonalApiKey);
+  const movePersonalApiKey = useSettingsStore((s) => s.movePersonalApiKey);
+  const testAllApiKeys = useSettingsStore((s) => s.testAllApiKeys);
   const forgetPersonalApiKey = useSettingsStore((s) => s.forgetPersonalApiKey);
+  const syncModelsFromApi = useSettingsStore((s) => s.syncModelsFromApi);
   const addCustomModel = useSettingsStore((s) => s.addCustomModel);
   const removeCustomModel = useSettingsStore((s) => s.removeCustomModel);
   const wipeAllLocalState = useChatStore((s) => s.wipeAllLocalState);
 
   const [keyInput, setKeyInput] = useState("");
   const [showKey, setShowKey] = useState(false);
-  const [testingKey, setTestingKey] = useState(false);
   const [customModelId, setCustomModelId] = useState("");
   const [customModelLabel, setCustomModelLabel] = useState("");
   const [confirmWipe, setConfirmWipe] = useState(false);
 
-  const handleSaveKey = async () => {
-    const trimmed = keyInput.trim();
-    if (!isPlausibleGeminiApiKey(trimmed)) {
-      toast.error("Key must be 10–512 characters with no spaces or line breaks.");
+  const handleAddKeys = async () => {
+    const raw = keyInput.trim();
+    if (!raw) return;
+    const res = await addPersonalApiKeys(raw);
+    if (res.added === 0 && res.duplicates > 0) {
+      toast.info("All pasted keys are already in your vault.");
       return;
     }
-    const res = await savePersonalApiKey(trimmed);
+    if (res.added === 0) {
+      toast.error("No valid keys found (10–512 chars, no spaces inside each key).");
+      return;
+    }
     setKeyInput("");
     toast.success(
-      res.encrypted
-        ? `Personal key encrypted with AES-GCM (${res.masked}).`
-        : `Personal key saved for this session (${res.masked}).`,
+      `Added ${res.added} key${res.added > 1 ? "s" : ""}${res.encrypted ? " (AES-GCM encrypted)" : ""}${res.duplicates ? ` • ${res.duplicates} skipped` : ""}${res.rejected ? ` • ${res.rejected} invalid` : ""}.`,
     );
   };
 
-  const handleTestKey = async () => {
-    setTestingKey(true);
-    try {
-      const headers: Record<string, string> = {};
-      const candidate = keyInput.trim() || useSettingsStore.getState().byokActiveKey;
-      if (candidate) headers["x-gemini-api-key"] = candidate;
-      if (accessCode) headers["x-nexus-access-code"] = accessCode;
-      const res = await fetch("/api/health", { method: "POST", headers });
-      const data = (await res.json()) as { latencyMs?: number; error?: { message?: string } };
-      if (!res.ok) throw new Error(data.error?.message ?? `HTTP ${res.status}`);
-      toast.success(`API Key valid! Latency: ${data.latencyMs}ms`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Key test failed.");
-    } finally {
-      setTestingKey(false);
+  const handleTestPool = async () => {
+    const singleCandidate = keyInput.trim() && !/[\r\n,;\s]/.test(keyInput.trim())
+      ? keyInput.trim()
+      : undefined;
+    const res = await testAllApiKeys(singleCandidate);
+    if (res.error) {
+      toast.error(res.error);
+    } else if (singleCandidate) {
+      toast.success(`Key valid! Latency: ${res.latencyMs ?? 0}ms`);
+    } else {
+      toast.success(`${res.healthyCount}/${res.totalCount} keys healthy${res.latencyMs ? ` (fastest ${res.latencyMs}ms)` : ""}.`);
+    }
+  };
+
+  const handleSyncModels = async () => {
+    const res = await syncModelsFromApi(true);
+    if (res) {
+      toast.success(`Synced ${res.totalFound} models • Best: ${res.recommendedDefault}`);
+    } else {
+      toast.error("Could not sync live models. Add/verify a working Gemini API key first.");
+    }
+  };
+
+  const keyStatusStyle = (status: KeyHealthStatus) => {
+    switch (status) {
+      case "ok":
+        return { label: "Active", cls: "bg-[var(--status-emerald-soft)] text-[var(--status-emerald)]" };
+      case "rate_limited":
+        return { label: "429 Cooldown", cls: "bg-[var(--status-amber-soft)] text-[var(--status-amber)]" };
+      case "invalid":
+        return { label: "Invalid", cls: "bg-[var(--status-crimson-soft)] text-[var(--status-crimson)]" };
+      case "error":
+        return { label: "Error", cls: "bg-[var(--status-crimson-soft)] text-[var(--status-crimson)]" };
+      default:
+        return { label: "Untested", cls: "bg-[var(--bg-surface-3)] text-[var(--text-muted)]" };
     }
   };
 
@@ -305,11 +338,65 @@ export function SettingsModal() {
 
             {settingsTab === "models" && (
               <>
+                <div className="space-y-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="font-semibold text-[var(--text-primary)]">Live Gemini Model Auto-Sync</div>
+                      <p className="text-[11px] text-[var(--text-muted)]">
+                        {settings.lastModelSyncAt > 0
+                          ? `Last synced ${formatRelativeTime(settings.lastModelSyncAt)} • ${settings.syncedModels.length} live models`
+                          : "Syncs directly from Google AI models.list() using your active key pool."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={syncingModels}
+                      onClick={() => void handleSyncModels()}
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent-base)] px-3 py-1.5 text-xs font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)] disabled:opacity-50"
+                    >
+                      <RefreshCw className={cn("h-3.5 w-3.5", syncingModels && "animate-spin")} />
+                      {syncingModels ? "Syncing..." : "Sync Best Models"}
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2 font-mono text-[10px] sm:grid-cols-3">
+                    <div className="rounded-lg bg-[var(--bg-surface-2)] p-2">
+                      <div className="text-[var(--text-muted)]">BEST DEFAULT</div>
+                      <div className="truncate font-semibold text-[var(--accent-base)]">
+                        {settings.recommendedDefaultModelId}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[var(--bg-surface-2)] p-2">
+                      <div className="text-[var(--text-muted)]">BEST REASONING</div>
+                      <div className="truncate font-semibold text-[var(--status-violet)]">
+                        {settings.recommendedReasoningModelId}
+                      </div>
+                    </div>
+                    <div className="rounded-lg bg-[var(--bg-surface-2)] p-2">
+                      <div className="text-[var(--text-muted)]">BEST FAST</div>
+                      <div className="truncate font-semibold text-[var(--status-emerald)]">
+                        {settings.recommendedFastModelId}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <ToggleRow
+                  label="Auto-Sync Best Model"
+                  description="Automatically updates your default engine to the newest recommended Gemini flagship when syncing."
+                  checked={settings.autoSyncBestModel}
+                  onChange={(v) => void updateSettings({ autoSyncBestModel: v })}
+                />
                 <ToggleRow
                   label="Automatic Model Failover"
                   description="Transactional retry across backup Gemini models on 429/503/500 errors."
                   checked={settings.autoFailover}
                   onChange={(v) => void updateSettings({ autoFailover: v })}
+                />
+                <ToggleRow
+                  label="Automatic API Key Rotation"
+                  description="Switches to your next healthy API key on 429 quota limits or 401 invalid keys before downgrading models."
+                  checked={settings.keyRotationEnabled}
+                  onChange={(v) => void updateSettings({ keyRotationEnabled: v })}
                 />
                 <div className="grid grid-cols-2 gap-3">
                   <label className="space-y-1">
@@ -388,21 +475,26 @@ export function SettingsModal() {
                     </button>
                   </div>
 
-                  <div className="space-y-1 pt-2">
-                    {getAllModels(settings.customModels).map((m) => (
+                  <div className="max-h-52 space-y-1 overflow-y-auto pt-2">
+                    {getAllModels(settings.customModels, settings.syncedModels).map((m) => (
                       <div
                         key={m.id}
-                        className="flex items-center justify-between rounded-lg bg-[var(--bg-surface-1)] px-3 py-2"
+                        className="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-surface-1)] px-3 py-2"
                       >
-                        <div>
+                        <div className="min-w-0">
                           <span className="font-medium text-[var(--text-primary)]">{m.label}</span>{" "}
                           <span className="font-mono text-[10px] text-[var(--text-muted)]">{m.id}</span>
+                          {m.isDefault && (
+                            <span className="ml-1.5 rounded bg-[var(--accent-soft)] px-1 py-0.5 font-mono text-[9px] text-[var(--accent-base)]">
+                              BEST
+                            </span>
+                          )}
                         </div>
                         {m.isCustom && (
                           <button
                             type="button"
                             onClick={() => void removeCustomModel(m.id)}
-                            className="text-[var(--status-crimson)] hover:underline"
+                            className="shrink-0 text-[var(--status-crimson)] hover:underline"
                           >
                             Remove
                           </button>
@@ -417,69 +509,157 @@ export function SettingsModal() {
             {settingsTab === "api-key" && (
               <div className="space-y-4">
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-3.5">
-                  <div className="font-semibold text-[var(--text-primary)]">Active Key Status</div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold text-[var(--text-primary)]">Multi-Key Rotation Pool</div>
+                    <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-mono text-[10px] text-[var(--accent-base)]">
+                      {byokKeysMeta.filter((k) => k.enabled).length} BYOK active
+                      {serverKeyConfigured ? ` + ${serverKeyCount} server` : ""}
+                    </span>
+                  </div>
                   <p className="mt-1 text-[var(--text-secondary)]">
-                    {byokMasked
-                      ? `Using personal BYOK key (${byokMasked}), encrypted locally with Web Crypto AES-GCM.`
-                      : serverKeyConfigured
-                        ? "Using server-configured GEMINI_API_KEY."
-                        : "No API key configured yet. Paste your Google AI Studio key below."}
+                    Add 1 or multiple Gemini API keys (AIza... / AQ....). Every key is encrypted locally with Web Crypto AES-GCM. When a key hits 429 quota limits or fails, Nexus automatically rotates to the next healthy key on the same flagship model.
                   </p>
                 </div>
 
+                <ToggleRow
+                  label="Enable Automatic Key Rotation"
+                  description="Tries Key #2, Key #3... on quota/429/401 errors before falling back to weaker models."
+                  checked={settings.keyRotationEnabled}
+                  onChange={(v) => void updateSettings({ keyRotationEnabled: v })}
+                />
+
+                {/* Single or bulk paste input */}
                 <div className="space-y-2">
-                  <label htmlFor="byok-key-input" className="font-medium text-[var(--text-primary)]">
-                    Personal Gemini API Key (BYOK)
-                  </label>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        id="byok-key-input"
-                        type={showKey ? "text" : "password"}
-                        value={keyInput}
-                        onChange={(e) => setKeyInput(e.target.value)}
-                        placeholder="Paste your Gemini API key (AIza... / AQ....)"
-                        className="h-9 w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] pr-9 pl-3 font-mono outline-none focus:border-[var(--accent-border)]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowKey((s) => !s)}
-                        aria-label={showKey ? "Hide API key" : "Show API key"}
-                        className="absolute top-1.5 right-2 rounded p-1 text-[var(--text-muted)]"
-                      >
-                        {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                      </button>
-                    </div>
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="byok-key-input" className="font-medium text-[var(--text-primary)]">
+                      Add API Key(s) — Single or Bulk Paste (one per line or comma-separated)
+                    </label>
                     <button
                       type="button"
-                      onClick={() => void handleSaveKey()}
-                      className="rounded-lg bg-[var(--accent-base)] px-3.5 font-semibold text-[var(--accent-fg)]"
+                      onClick={() => setShowKey((s) => !s)}
+                      aria-label={showKey ? "Hide pasted keys" : "Show pasted keys"}
+                      className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-[var(--text-muted)] hover:bg-[var(--bg-surface-3)]"
                     >
-                      Save Key
+                      {showKey ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                      {showKey ? "Mask" : "Show"}
                     </button>
                   </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
+                  <textarea
+                    id="byok-key-input"
+                    rows={3}
+                    value={keyInput}
+                    onChange={(e) => setKeyInput(e.target.value)}
+                    placeholder="Paste one key or multiple keys separated by new lines / commas (AIza... / AQ....)"
+                    className={cn(
+                      "w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] p-2.5 font-mono text-[11px] outline-none focus:border-[var(--accent-border)]",
+                      !showKey && "[-webkit-text-security:disc]",
+                    )}
+                  />
+                  <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
-                      disabled={testingKey}
-                      onClick={() => void handleTestKey()}
+                      onClick={() => void handleAddKeys()}
+                      className="rounded-lg bg-[var(--accent-base)] px-3.5 py-1.5 font-semibold text-[var(--accent-fg)] hover:bg-[var(--accent-hover)]"
+                    >
+                      Add Key(s)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={testingKeys || (!keyInput.trim() && byokKeysMeta.length === 0 && !serverKeyConfigured)}
+                      onClick={() => void handleTestPool()}
                       className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface-1)] px-3 py-1.5 font-medium hover:bg-[var(--bg-surface-3)] disabled:opacity-50"
                     >
-                      {testingKey ? "Testing..." : "Test API Key"}
+                      {testingKeys ? "Testing pool..." : keyInput.trim() ? "Test Key" : "Test All Keys"}
                     </button>
                     {byokMasked && (
                       <button
                         type="button"
                         onClick={() =>
-                          void forgetPersonalApiKey().then(() => toast.info("Personal API key wiped."))
+                          void forgetPersonalApiKey().then(() => toast.info("All personal keys wiped."))
                         }
                         className="rounded-lg border border-[var(--status-crimson)]/40 bg-[var(--status-crimson-soft)] px-3 py-1.5 font-medium text-[var(--status-crimson)]"
                       >
-                        Forget Key
+                        Clear All
                       </button>
                     )}
                   </div>
                 </div>
+
+                {/* Encrypted pool list */}
+                {byokKeysMeta.length > 0 && (
+                  <div className="space-y-1.5">
+                    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                      Priority Rotation Order ({byokKeysMeta.length})
+                    </div>
+                    {byokKeysMeta.map((k, idx) => {
+                      const badge = keyStatusStyle(k.lastStatus);
+                      return (
+                        <div
+                          key={k.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)] px-3 py-2"
+                        >
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={k.enabled}
+                              onChange={() => void togglePersonalApiKey(k.id)}
+                              aria-label={`Enable ${k.label}`}
+                              className="h-3.5 w-3.5 accent-[var(--accent-base)]"
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className={cn("font-semibold", !k.enabled && "text-[var(--text-muted)] line-through")}>
+                                  {k.label}
+                                </span>
+                                <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                                  {k.masked}
+                                </span>
+                                <span className={cn("rounded-full px-1.5 py-0.5 font-mono text-[9px]", badge.cls)}>
+                                  {badge.label}
+                                </span>
+                              </div>
+                              {(k.lastLatencyMs !== undefined || k.lastModel) && (
+                                <div className="font-mono text-[10px] text-[var(--text-muted)]">
+                                  {k.lastLatencyMs !== undefined ? `${k.lastLatencyMs}ms` : ""}
+                                  {k.lastModel ? ` • ${k.lastModel}` : ""}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-0.5">
+                            <button
+                              type="button"
+                              disabled={idx === 0}
+                              onClick={() => void movePersonalApiKey(k.id, "up")}
+                              aria-label={`Move ${k.label} up`}
+                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-surface-3)] disabled:opacity-30"
+                            >
+                              <ArrowUp className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={idx === byokKeysMeta.length - 1}
+                              onClick={() => void movePersonalApiKey(k.id, "down")}
+                              aria-label={`Move ${k.label} down`}
+                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-surface-3)] disabled:opacity-30"
+                            >
+                              <ArrowDown className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void removePersonalApiKey(k.id)}
+                              aria-label={`Remove ${k.label}`}
+                              className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--status-crimson-soft)] hover:text-[var(--status-crimson)]"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {accessCodeRequired && (
                   <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-3">

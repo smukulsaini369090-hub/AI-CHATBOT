@@ -45,6 +45,7 @@ export const chatApiRequestSchema = z.object({
     .regex(/^[a-zA-Z0-9._-]+$/, "Invalid model identifier"),
   autoRouter: z.boolean().optional(),
   autoFailover: z.boolean().optional(),
+  keyRotation: z.boolean().optional(),
   messages: z
     .array(chatPayloadMessageSchema)
     .min(1, "At least one message is required")
@@ -230,6 +231,33 @@ export function isPlausibleGeminiApiKey(key: string): boolean {
     trimmed.length <= 512 &&
     /^[a-zA-Z0-9._:=+/-]+$/.test(trimmed)
   );
+}
+
+/**
+ * Parse single or bulk pasted API keys separated by newlines, commas, semicolons, or whitespace.
+ * Preserves priority order, deduplicates, and separates valid vs rejected entries.
+ */
+export function parseBulkApiKeys(raw: string): { valid: string[]; rejectedCount: number } {
+  const parts = raw
+    .split(/[\r\n,;\s]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+
+  const seen = new Set<string>();
+  const valid: string[] = [];
+  let rejectedCount = 0;
+
+  for (const part of parts) {
+    if (!isPlausibleGeminiApiKey(part)) {
+      rejectedCount += 1;
+      continue;
+    }
+    if (!seen.has(part)) {
+      seen.add(part);
+      valid.push(part);
+    }
+  }
+  return { valid, rejectedCount };
 }
 
 /** Safely mask any secret value as XXXX...YYYY for diagnostics/UI. */

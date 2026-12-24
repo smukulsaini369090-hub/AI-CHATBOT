@@ -3,16 +3,26 @@
 import { create } from "zustand";
 import { STORAGE_KEYS } from "@/config/constants";
 import { DEFAULT_MODEL_ID } from "@/config/models";
-import { clearByokKey, getByokMaskedSync, loadByokKey, saveByokKey } from "@/lib/crypto/byok-vault";
+import {
+  addByokKeysToVault,
+  clearByokVault,
+  getByokMetaSync,
+  loadByokVault,
+  saveVaultEntries,
+  type VaultKeySecret,
+} from "@/lib/crypto/byok-vault";
 import { getRepository } from "@/lib/db/repository";
 import { publishSyncEvent } from "@/lib/db/sync";
 import type {
   AccentHue,
   AppSettings,
+  ByokKeyMeta,
   DensityMode,
   FontPreset,
+  KeyHealthStatus,
   LanguageMode,
   ModelDefinition,
+  ModelSyncResult,
   ResolvedTheme,
   ThemeMode,
   ThinkingEffort,
@@ -34,6 +44,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keepAllThinkingExpanded: false,
   autoOpenArtifacts: true,
   autoFailover: true,
+  keyRotationEnabled: true,
+  autoSyncBestModel: true,
   includeReasoningInExport: false,
   piiRedactionMode: "warn",
   defaultModelId: DEFAULT_MODEL_ID,
@@ -49,6 +61,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ttsRate: 1.05,
   ttsPitch: 1.0,
   customModels: [],
+  syncedModels: [],
+  lastModelSyncAt: 0,
+  recommendedDefaultModelId: DEFAULT_MODEL_ID,
+  recommendedReasoningModelId: "gemini-2.5-pro",
+  recommendedFastModelId: "gemini-2.5-flash-lite",
   customInstructions: {
     enabled: true,
     aboutUser: "",
@@ -89,14 +106,48 @@ function applyThemeAttributes(settings: AppSettings): void {
   }
 }
 
+function toMetaList(pool: VaultKeySecret[]): ByokKeyMeta[] {
+  return pool.map(({ key: _secret, ...rest }) => rest);
+}
+
+/** Build auth headers including the ordered enabled BYOK multi-key pool. */
+export function buildApiAuthHeaders(singleOverrideKey?: string): Record<string, string> {
+  const state = useSettingsStore.getState();
+  const headers: Record<string, string> = {};
+
+  if (singleOverrideKey?.trim()) {
+    headers["x-gemini-api-key"] = singleOverrideKey.trim();
+  } else {
+    const enabledKeys = state.byokEntries.filter((e) => e.enabled).map((e) => e.key);
+    if (enabledKeys.length > 0) {
+      headers["x-gemini-api-keys"] = JSON.stringify(enabledKeys);
+      headers["x-gemini-api-key"] = enabledKeys[0]!;
+    }
+  }
+
+  if (state.accessCode) {
+    headers["x-nexus-access-code"] = state.accessCode;
+  }
+  return headers;
+}
+
 interface SettingsState {
   settings: AppSettings;
   hydrated: boolean;
   serverKeyConfigured: boolean;
+  serverKeyCount: number;
   accessCodeRequired: boolean;
   accessCode: string;
+
+  /** Full decrypted pool kept strictly in RAM; never exposed in exports/logs. */
+  byokEntries: VaultKeySecret[];
+  byokKeysMeta: ByokKeyMeta[];
   byokMasked: string;
   byokActiveKey: string | null;
+
+  syncingModels: boolean;
+  testingKeys: boolean;
+  lastSyncSource: "live" | "cache" | "builtin" | null;
 
   hydrate: () => Promise<void>;
   updateSettings: (patch: Partial<Omit<AppSettings, "id">>) => Promise<void>;
@@ -109,24 +160,53 @@ interface SettingsState {
   setThinkingEffort: (effort: ThinkingEffort) => Promise<void>;
   addCustomModel: (model: ModelDefinition) => Promise<void>;
   removeCustomModel: (modelId: string) => Promise<void>;
+
+  addPersonalApiKeys: (rawInput: string) => Promise<{ added: number; duplicates: number; rejected: number; encrypted: boolean }>;
+  removePersonalApiKey: (id: string) => Promise<void>;
+  togglePersonalApiKey: (id: string) => Promise<void>;
+  movePersonalApiKey: (id: string, direction: "up" | "down") => Promise<void>;
+  updateKeyHealthByMasked: (
+    masked: string,
+    patch: { status: KeyHealthStatus; latencyMs?: number; model?: string; error?: string },
+  ) => void;
+  testAllApiKeys: (singleKeyOverride?: string) => Promise<{ healthyCount: number; totalCount: number; latencyMs?: number; error?: string }>;
   savePersonalApiKey: (key: string) => Promise<{ masked: string; encrypted: boolean }>;
   forgetPersonalApiKey: () => Promise<void>;
   setAccessCode: (code: string) => void;
   refreshHealthStatus: () => Promise<void>;
+  syncModelsFromApi: (force?: boolean) => Promise<ModelSyncResult | null>;
+}
+
+function syncDerivedKeyState(entries: VaultKeySecret[]) {
+  const firstEnabled = entries.find((e) => e.enabled) ?? entries[0];
+  return {
+    byokEntries: entries,
+    byokKeysMeta: toMetaList(entries),
+    byokMasked: firstEnabled?.masked ?? "",
+    byokActiveKey: firstEnabled?.key ?? null,
+  };
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   settings: DEFAULT_SETTINGS,
   hydrated: false,
   serverKeyConfigured: false,
+  serverKeyCount: 0,
   accessCodeRequired: false,
   accessCode: "",
+
+  byokEntries: [],
+  byokKeysMeta: [],
   byokMasked: "",
   byokActiveKey: null,
 
+  syncingModels: false,
+  testingKeys: false,
+  lastSyncSource: null,
+
   hydrate: async () => {
     const repo = getRepository();
-    const [stored, byok] = await Promise.all([repo.getSettings(), loadByokKey()]);
+    const [stored, pool] = await Promise.all([repo.getSettings(), loadByokVault()]);
     const merged: AppSettings = {
       ...DEFAULT_SETTINGS,
       ...(stored ?? {}),
@@ -137,13 +217,31 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       },
     };
     applyThemeAttributes(merged);
+
+    const derived =
+      pool.length > 0
+        ? syncDerivedKeyState(pool)
+        : {
+            byokEntries: [],
+            byokKeysMeta: getByokMetaSync(),
+            byokMasked: getByokMetaSync()[0]?.masked ?? "",
+            byokActiveKey: null,
+          };
+
     set({
       settings: merged,
       hydrated: true,
-      byokMasked: byok?.masked ?? getByokMaskedSync(),
-      byokActiveKey: byok?.key ?? null,
+      ...derived,
     });
-    void get().refreshHealthStatus();
+
+    await get().refreshHealthStatus();
+
+    // Auto-sync live Gemini models quietly if stale (>15m) and a key is available
+    const stale = Date.now() - merged.lastModelSyncAt > 15 * 60_000;
+    const hasKey = pool.some((k) => k.enabled) || get().serverKeyConfigured;
+    if (merged.autoSyncBestModel && stale && hasKey) {
+      void get().syncModelsFromApi(false);
+    }
   },
 
   updateSettings: async (patch) => {
@@ -184,23 +282,145 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const next = get().settings.customModels.filter((m) => m.id !== modelId);
     const patch: Partial<AppSettings> = { customModels: next };
     if (get().settings.defaultModelId === modelId) {
-      patch.defaultModelId = DEFAULT_MODEL_ID;
+      patch.defaultModelId = get().settings.recommendedDefaultModelId || DEFAULT_MODEL_ID;
     }
     await get().updateSettings(patch);
   },
 
+  addPersonalApiKeys: async (rawInput) => {
+    const res = await addByokKeysToVault(rawInput);
+    set(syncDerivedKeyState(res.entries));
+    if (res.added > 0 && get().settings.autoSyncBestModel) {
+      void get().syncModelsFromApi(true);
+    }
+    return {
+      added: res.added,
+      duplicates: res.duplicates,
+      rejected: res.rejected,
+      encrypted: res.encrypted,
+    };
+  },
+
+  removePersonalApiKey: async (id) => {
+    const next = get().byokEntries
+      .filter((e) => e.id !== id)
+      .map((e, i) => ({ ...e, label: `Key ${i + 1}` }));
+    await saveVaultEntries(next);
+    set(syncDerivedKeyState(next));
+  },
+
+  togglePersonalApiKey: async (id) => {
+    const next = get().byokEntries.map((e) =>
+      e.id === id ? { ...e, enabled: !e.enabled } : e,
+    );
+    await saveVaultEntries(next);
+    set(syncDerivedKeyState(next));
+  },
+
+  movePersonalApiKey: async (id, direction) => {
+    const list = [...get().byokEntries];
+    const idx = list.findIndex((e) => e.id === id);
+    if (idx < 0) return;
+    const target = direction === "up" ? idx - 1 : idx + 1;
+    if (target < 0 || target >= list.length) return;
+    const temp = list[idx]!;
+    list[idx] = list[target]!;
+    list[target] = temp;
+    const relabeled = list.map((e, i) => ({ ...e, label: `Key ${i + 1}` }));
+    await saveVaultEntries(relabeled);
+    set(syncDerivedKeyState(relabeled));
+  },
+
+  updateKeyHealthByMasked: (masked, patch) => {
+    const current = get().byokEntries;
+    if (!current.some((e) => e.masked === masked)) return;
+    const next = current.map((e) =>
+      e.masked === masked
+        ? {
+            ...e,
+            lastStatus: patch.status,
+            ...(patch.latencyMs !== undefined ? { lastLatencyMs: patch.latencyMs } : {}),
+            ...(patch.model ? { lastModel: patch.model } : {}),
+            ...(patch.error !== undefined ? { lastError: patch.error } : {}),
+            lastTestedAt: Date.now(),
+          }
+        : e,
+    );
+    void saveVaultEntries(next);
+    set(syncDerivedKeyState(next));
+  },
+
+  testAllApiKeys: async (singleKeyOverride) => {
+    set({ testingKeys: true });
+    try {
+      const headers = buildApiAuthHeaders(singleKeyOverride);
+      const res = await fetch("/api/health", { method: "POST", headers });
+      const data = (await res.json()) as {
+        healthyCount?: number;
+        totalCount?: number;
+        latencyMs?: number;
+        results?: {
+          masked: string;
+          status: KeyHealthStatus;
+          latencyMs?: number;
+          model?: string;
+          error?: string;
+        }[];
+        error?: { message?: string };
+      };
+
+      if (Array.isArray(data.results) && !singleKeyOverride) {
+        const resultByMasked = new Map(data.results.map((r) => [r.masked, r]));
+        const next = get().byokEntries.map((entry) => {
+          const hit = resultByMasked.get(entry.masked);
+          if (!hit) return entry;
+          return {
+            ...entry,
+            lastStatus: hit.status,
+            ...(hit.latencyMs !== undefined ? { lastLatencyMs: hit.latencyMs } : {}),
+            ...(hit.model ? { lastModel: hit.model } : {}),
+            lastError: hit.error,
+            lastTestedAt: Date.now(),
+          };
+        });
+        await saveVaultEntries(next);
+        set(syncDerivedKeyState(next));
+      }
+
+      if (!res.ok && !data.healthyCount) {
+        return {
+          healthyCount: 0,
+          totalCount: data.totalCount ?? 1,
+          error: data.error?.message ?? `HTTP ${res.status}`,
+        };
+      }
+      return {
+        healthyCount: data.healthyCount ?? 1,
+        totalCount: data.totalCount ?? 1,
+        latencyMs: data.latencyMs,
+      };
+    } catch {
+      return { healthyCount: 0, totalCount: 1, error: "Network unreachable." };
+    } finally {
+      set({ testingKeys: false });
+    }
+  },
+
   savePersonalApiKey: async (key) => {
-    const result = await saveByokKey(key);
-    set({
-      byokMasked: result.masked,
-      byokActiveKey: key.trim() || null,
-    });
-    return result;
+    const res = await addByokKeysToVault(key);
+    set(syncDerivedKeyState(res.entries));
+    if (res.added > 0 && get().settings.autoSyncBestModel) {
+      void get().syncModelsFromApi(true);
+    }
+    return {
+      masked: res.entries[res.entries.length - 1]?.masked ?? "",
+      encrypted: res.encrypted,
+    };
   },
 
   forgetPersonalApiKey: async () => {
-    await clearByokKey();
-    set({ byokMasked: "", byokActiveKey: null });
+    await clearByokVault();
+    set({ byokEntries: [], byokKeysMeta: [], byokMasked: "", byokActiveKey: null });
   },
 
   setAccessCode: (accessCode) => set({ accessCode }),
@@ -211,14 +431,56 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       if (!res.ok) return;
       const data = (await res.json()) as {
         serverKeyConfigured?: boolean;
+        serverKeyCount?: number;
         accessCodeRequired?: boolean;
       };
       set({
         serverKeyConfigured: Boolean(data.serverKeyConfigured),
+        serverKeyCount: data.serverKeyCount ?? (data.serverKeyConfigured ? 1 : 0),
         accessCodeRequired: Boolean(data.accessCodeRequired),
       });
     } catch {
-      // Offline or unreachable — leave current state intact
+      // Offline or unreachable
+    }
+  },
+
+  syncModelsFromApi: async (force = false) => {
+    if (get().syncingModels) return null;
+    set({ syncingModels: true });
+    try {
+      const headers = {
+        "Content-Type": "application/json",
+        ...buildApiAuthHeaders(),
+      };
+      const res = await fetch("/api/models", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ force }),
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as ModelSyncResult;
+      if (!Array.isArray(data.models) || data.models.length === 0) return null;
+
+      const settings = get().settings;
+      const shouldPromoteDefault =
+        settings.autoSyncBestModel &&
+        data.source !== "builtin" &&
+        data.recommendedDefault;
+
+      await get().updateSettings({
+        syncedModels: data.models,
+        lastModelSyncAt: data.syncedAt,
+        recommendedDefaultModelId: data.recommendedDefault,
+        recommendedReasoningModelId: data.recommendedReasoning,
+        recommendedFastModelId: data.recommendedFast,
+        ...(shouldPromoteDefault ? { defaultModelId: data.recommendedDefault } : {}),
+      });
+      set({ lastSyncSource: data.source });
+      return data;
+    } catch {
+      return null;
+    } finally {
+      set({ syncingModels: false });
     }
   },
 }));

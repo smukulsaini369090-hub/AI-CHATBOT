@@ -1,10 +1,13 @@
 import { LANGUAGE_RULES } from "@/config/constants";
 import {
   createGeminiClient,
-  resolveGeminiApiKey,
+  markKeyCooldown,
+  markKeyModelCooldown,
+  prioritizeHealthyKeys,
+  resolveGeminiApiKeys,
   verifyAccessPasscode,
 } from "@/lib/ai/client";
-import { classifyGeminiError } from "@/lib/ai/failover";
+import { buildRotationPlan, classifyGeminiError } from "@/lib/ai/failover";
 import { checkRateLimit, getClientIp, logServerEvent } from "@/lib/utils/rate-limiter";
 import { createErrorResponse, isAllowedOrigin } from "@/lib/utils/security";
 import { enhancePromptRequestSchema } from "@/lib/utils/validators";
@@ -28,8 +31,8 @@ export async function POST(request: Request): Promise<Response> {
     return createErrorResponse(429, "RATE_LIMITED", "Please wait a moment before enhancing again.", requestId);
   }
 
-  const resolvedKey = resolveGeminiApiKey(request.headers);
-  if (!resolvedKey) {
+  const keys = prioritizeHealthyKeys(resolveGeminiApiKeys(request.headers));
+  if (keys.length === 0) {
     return createErrorResponse(
       401,
       "API_KEY_MISSING",
@@ -56,8 +59,6 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   const { prompt, languageMode } = parsed.data;
-  const ai = createGeminiClient(resolvedKey.key);
-
   const systemInstruction = [
     "You are an expert prompt engineer.",
     "Rewrite the user's draft prompt so it is crystal clear, specific, structured, and yields maximum quality from Gemini.",
@@ -65,53 +66,54 @@ export async function POST(request: Request): Promise<Response> {
     LANGUAGE_RULES[languageMode].instruction,
   ].join(" ");
 
-  try {
-    const models = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
-    let enhanced = "";
-    let usedModel = models[0]!;
-    let lastError: unknown;
+  const models = ["gemini-2.5-flash-lite", "gemini-2.5-flash"];
+  const plan = buildRotationPlan(models, keys, true).slice(0, 12);
+  let lastError: unknown;
 
-    for (const model of models) {
-      try {
-        usedModel = model;
-        const result = await ai.models.generateContent({
-          model,
-          contents: prompt,
-          config: {
-            systemInstruction,
-            temperature: 0.4,
-            maxOutputTokens: 1024,
-            abortSignal: AbortSignal.timeout(15_000),
-          },
-        });
-        enhanced = (result.text ?? "").trim();
-        if (enhanced) break;
-      } catch (err) {
-        lastError = err;
-        const classified = classifyGeminiError(err);
-        if (!classified.retryable) throw err;
+  for (const slot of plan) {
+    try {
+      const ai = createGeminiClient(slot.key.key);
+      const result = await ai.models.generateContent({
+        model: slot.model,
+        contents: prompt,
+        config: {
+          systemInstruction,
+          temperature: 0.4,
+          maxOutputTokens: 1024,
+          abortSignal: AbortSignal.timeout(15_000),
+        },
+      });
+      const enhanced = (result.text ?? "").trim();
+      if (!enhanced) continue;
+
+      logServerEvent({
+        level: "info",
+        event: "prompt_enhanced",
+        requestId,
+        model: slot.model,
+        latencyMs: Date.now() - startedAt,
+        status: 200,
+      });
+
+      return Response.json(
+        { enhanced, model: slot.model, keyLabel: slot.key.label, requestId },
+        { headers: { "Cache-Control": "no-store" } },
+      );
+    } catch (err) {
+      lastError = err;
+      const classified = classifyGeminiError(err);
+      if (classified.code === "INVALID_API_KEY") {
+        markKeyCooldown(slot.key.key, 10 * 60_000, classified.code);
+        continue;
       }
+      if (classified.isRateLimit) {
+        markKeyModelCooldown(slot.key.key, slot.model, 90_000, classified.code);
+        continue;
+      }
+      if (!classified.retryable) break;
     }
-
-    if (!enhanced) {
-      throw lastError ?? new Error("Empty enhancement result.");
-    }
-
-    logServerEvent({
-      level: "info",
-      event: "prompt_enhanced",
-      requestId,
-      model: usedModel,
-      latencyMs: Date.now() - startedAt,
-      status: 200,
-    });
-
-    return Response.json(
-      { enhanced, model: usedModel, requestId },
-      { headers: { "Cache-Control": "no-store" } },
-    );
-  } catch (err) {
-    const classified = classifyGeminiError(err);
-    return createErrorResponse(classified.statusCode, classified.code, classified.userMessage, requestId);
   }
+
+  const classified = classifyGeminiError(lastError);
+  return createErrorResponse(classified.statusCode, classified.code, classified.userMessage, requestId);
 }

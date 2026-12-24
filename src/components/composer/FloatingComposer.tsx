@@ -28,7 +28,7 @@ import { getActivePath } from "@/lib/db/dag";
 import { downloadChatMarkdown } from "@/lib/db/import-export";
 import { cn, createId, estimateTokens, formatFileSize, formatTokenCount } from "@/lib/utils/tokens";
 import { useChatStore } from "@/stores/chat-store";
-import { useSettingsStore } from "@/stores/settings-store";
+import { buildApiAuthHeaders, useSettingsStore } from "@/stores/settings-store";
 import { useUiStore } from "@/stores/ui-store";
 import type { AttachmentMeta, ThinkingEffort } from "@/types";
 
@@ -61,8 +61,6 @@ export function FloatingComposer({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const settings = useSettingsStore((s) => s.settings);
-  const byokActiveKey = useSettingsStore((s) => s.byokActiveKey);
-  const accessCode = useSettingsStore((s) => s.accessCode);
   const isOnline = useUiStore((s) => s.isOnline);
   const quotedContext = useUiStore((s) => s.quotedContext);
   const setQuotedContext = useUiStore((s) => s.setQuotedContext);
@@ -227,9 +225,10 @@ export function FloatingComposer({
     setEnhancing(true);
     setPreEnhanceDraft(draft);
     try {
-      const headers: Record<string, string> = { "Content-Type": "application/json" };
-      if (byokActiveKey) headers["x-gemini-api-key"] = byokActiveKey;
-      if (accessCode) headers["x-nexus-access-code"] = accessCode;
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...buildApiAuthHeaders(),
+      };
       const res = await fetch("/api/enhance-prompt", {
         method: "POST",
         headers,

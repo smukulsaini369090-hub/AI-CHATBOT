@@ -99,10 +99,17 @@ export const DEFAULT_FAILOVER_ORDER: readonly string[] = [
   "gemini-3-pro-preview",
 ] as const;
 
-export function getAllModels(customModels: ModelDefinition[] = []): ModelDefinition[] {
+export function getAllModels(
+  customModels: ModelDefinition[] = [],
+  syncedModels: ModelDefinition[] = [],
+): ModelDefinition[] {
   const seen = new Set<string>();
   const result: ModelDefinition[] = [];
-  for (const m of [...BUILT_IN_MODELS, ...customModels]) {
+  const source = syncedModels.length > 0
+    ? [...syncedModels, ...customModels, ...BUILT_IN_MODELS]
+    : [...BUILT_IN_MODELS, ...customModels];
+
+  for (const m of source) {
     if (!seen.has(m.id)) {
       seen.add(m.id);
       result.push(m);
@@ -114,10 +121,12 @@ export function getAllModels(customModels: ModelDefinition[] = []): ModelDefinit
 export function resolveModel(
   modelId: string,
   customModels: ModelDefinition[] = [],
+  syncedModels: ModelDefinition[] = [],
 ): ModelDefinition {
-  const all = getAllModels(customModels);
+  const all = getAllModels(customModels, syncedModels);
   return (
     all.find((m) => m.id === modelId) ??
+    all.find((m) => m.isDefault) ??
     all.find((m) => m.id === DEFAULT_MODEL_ID) ??
     BUILT_IN_MODELS[0]!
   );

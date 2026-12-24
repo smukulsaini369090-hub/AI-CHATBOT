@@ -68,11 +68,38 @@ export interface TokenUsage {
 
 export interface FailoverAttempt {
   model: string;
+  keyLabel?: string;
   reason: string;
   statusCode?: number;
   retryable: boolean;
   timestamp: number;
   hadPartialReset: boolean;
+}
+
+export type KeyHealthStatus = "untested" | "ok" | "rate_limited" | "invalid" | "error";
+
+export interface ByokKeyMeta {
+  id: string;
+  label: string;
+  masked: string;
+  enabled: boolean;
+  addedAt: number;
+  lastStatus: KeyHealthStatus;
+  lastLatencyMs?: number;
+  lastModel?: string;
+  lastError?: string;
+  lastTestedAt?: number;
+}
+
+export interface ModelSyncResult {
+  models: ModelDefinition[];
+  recommendedDefault: string;
+  recommendedReasoning: string;
+  recommendedFast: string;
+  syncedAt: number;
+  source: "live" | "cache" | "builtin";
+  keyLabel?: string;
+  totalFound: number;
 }
 
 export interface AttachmentMeta {
@@ -306,6 +333,8 @@ export interface AppSettings {
   keepAllThinkingExpanded: boolean;
   autoOpenArtifacts: boolean;
   autoFailover: boolean;
+  keyRotationEnabled: boolean;
+  autoSyncBestModel: boolean;
   includeReasoningInExport: boolean;
   piiRedactionMode: "off" | "warn" | "mask";
   defaultModelId: string;
@@ -321,6 +350,11 @@ export interface AppSettings {
   ttsRate: number;
   ttsPitch: number;
   customModels: ModelDefinition[];
+  syncedModels: ModelDefinition[];
+  lastModelSyncAt: number;
+  recommendedDefaultModelId: string;
+  recommendedReasoningModelId: string;
+  recommendedFastModelId: string;
   customInstructions: CustomInstructions;
   updatedAt: number;
 }
@@ -331,6 +365,7 @@ export type StreamEvent =
       type: "meta";
       requestId: string;
       model: string;
+      keyLabel?: string;
       resolvedFromAutoRouter?: boolean;
       thinkingSupported: boolean;
       searchSupported: boolean;
@@ -338,8 +373,9 @@ export type StreamEvent =
   | { type: "thought"; text: string }
   | { type: "token"; text: string }
   | { type: "grounding"; metadata: GroundingMetadata }
-  | { type: "failover"; attempt: FailoverAttempt; nextModel: string }
-  | { type: "reset"; reason: string; nextModel: string }
+  | { type: "key_status"; keyLabel: string; masked: string; status: KeyHealthStatus; statusCode?: number; reason?: string }
+  | { type: "failover"; attempt: FailoverAttempt; nextModel: string; nextKeyLabel?: string }
+  | { type: "reset"; reason: string; nextModel: string; nextKeyLabel?: string }
   | { type: "usage"; usage: TokenUsage; finishReason?: string }
   | { type: "status"; phase: "planning" | "searching" | "thinking" | "streaming" | "synthesizing"; label: string }
   | { type: "error"; code: string; message: string; statusCode?: number; retryable: boolean }
@@ -372,6 +408,7 @@ export interface ChatApiRequest {
   modelId: string;
   autoRouter?: boolean;
   autoFailover?: boolean;
+  keyRotation?: boolean;
   messages: ChatPayloadMessage[];
   systemInstruction: string;
   temperature: number;

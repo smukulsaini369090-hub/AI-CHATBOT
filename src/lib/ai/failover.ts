@@ -193,13 +193,40 @@ export function createFailoverAttempt(
   model: string,
   classified: ClassifiedError,
   hadPartialReset: boolean,
+  keyLabel?: string,
 ): FailoverAttempt {
   return {
     model,
+    ...(keyLabel ? { keyLabel } : {}),
     reason: classified.code,
     statusCode: classified.statusCode,
     retryable: classified.retryable,
     timestamp: Date.now(),
     hadPartialReset,
   };
+}
+
+export interface RotationCandidate<TKey> {
+  model: string;
+  key: TKey;
+}
+
+/**
+ * Pure 2D rotation planner: iterates every healthy key on the BEST model first,
+ * then moves to fallback models across the key pool. Ensures a 429 quota hit
+ * on Key #1 rotates to Key #2 on the SAME flagship model before downgrading!
+ */
+export function buildRotationPlan<TKey>(
+  models: readonly string[],
+  keys: readonly TKey[],
+  keyRotationEnabled: boolean,
+): RotationCandidate<TKey>[] {
+  const activeKeys = keyRotationEnabled ? keys : keys.slice(0, 1);
+  const plan: RotationCandidate<TKey>[] = [];
+  for (const model of models) {
+    for (const key of activeKeys) {
+      plan.push({ model, key });
+    }
+  }
+  return plan;
 }

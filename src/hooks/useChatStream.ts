@@ -12,7 +12,7 @@ import { detectArtifactsInMarkdown } from "@/lib/utils/artifacts";
 import { detectPii, redactPii } from "@/lib/utils/pii";
 import { createId, generateSmartTitle, suggestFollowUps } from "@/lib/utils/tokens";
 import { useChatStore } from "@/stores/chat-store";
-import { useSettingsStore } from "@/stores/settings-store";
+import { buildApiAuthHeaders, useSettingsStore } from "@/stores/settings-store";
 import { useUiStore } from "@/stores/ui-store";
 import type {
   ArtifactRecord,
@@ -44,17 +44,10 @@ export interface SendMessageOptions {
 }
 
 function buildHeaders(): HeadersInit {
-  const settingsState = useSettingsStore.getState();
-  const headers: Record<string, string> = {
+  return {
     "Content-Type": "application/json",
+    ...buildApiAuthHeaders(),
   };
-  if (settingsState.byokActiveKey) {
-    headers["x-gemini-api-key"] = settingsState.byokActiveKey;
-  }
-  if (settingsState.accessCode) {
-    headers["x-nexus-access-code"] = settingsState.accessCode;
-  }
-  return headers;
 }
 
 export function useChatStream() {
@@ -115,7 +108,7 @@ export function useChatStream() {
       const folder = chatRecord.folderId
         ? chatStore.folders.find((f) => f.id === chatRecord.folderId) ?? null
         : null;
-      const modelDef = resolveModel(modelId, settings.customModels);
+      const modelDef = resolveModel(modelId, settings.customModels, settings.syncedModels);
       const overrides = chatRecord.overrides ?? {};
 
       const sysInstruction = compileSystemPrompt({
@@ -259,6 +252,8 @@ export function useChatStream() {
             modelId,
             autoRouter: settings.autoRouterEnabled && !overrides.modelId,
             autoFailover: settings.autoFailover,
+            keyRotation: settings.keyRotationEnabled,
+            fallbackModelIds: settings.syncedModels.slice(0, 6).map((m) => m.id),
             messages: payloadMessages,
             systemInstruction: sysInstruction,
             temperature: overrides.temperature ?? settings.defaultTemperature,
@@ -368,12 +363,21 @@ export function useChatStream() {
                 scheduleFlush();
                 break;
 
+              case "key_status":
+                useSettingsStore.getState().updateKeyHealthByMasked(ev.masked, {
+                  status: ev.status,
+                  ...(ev.reason ? { error: ev.reason } : {}),
+                });
+                break;
+
               case "failover":
                 failoverHistory.push(ev.attempt);
                 activeModel = ev.nextModel;
                 useChatStore.getState().setStreamStatus(chatId, {
                   phase: "failover",
-                  label: `Routing via backup engine (${ev.nextModel})...`,
+                  label: ev.nextKeyLabel
+                    ? `Rotating → ${ev.nextKeyLabel} · ${ev.nextModel}`
+                    : `Routing via backup engine (${ev.nextModel})...`,
                   activeModel: ev.nextModel,
                   messageId: assistantId,
                   startedAt: now,

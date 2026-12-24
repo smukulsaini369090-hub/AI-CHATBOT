@@ -74,6 +74,8 @@ export function Sidebar() {
   const deleteFolder = useChatStore((s) => s.deleteFolder);
 
   const serverKeyConfigured = useSettingsStore((s) => s.serverKeyConfigured);
+  const serverKeyCount = useSettingsStore((s) => s.serverKeyCount);
+  const byokKeysMeta = useSettingsStore((s) => s.byokKeysMeta);
   const byokMasked = useSettingsStore((s) => s.byokMasked);
   const includeReasoningInExport = useSettingsStore((s) => s.settings.includeReasoningInExport);
 
@@ -149,6 +151,8 @@ export function Sidebar() {
     toast.success(`Folder "${name}" created.`);
   };
 
+  const activeByokCount = byokKeysMeta.filter((k) => k.enabled).length;
+  const totalKeyCount = activeByokCount + serverKeyCount;
   const hasApiKey = serverKeyConfigured || Boolean(byokMasked);
 
   const sidebarBody = (
@@ -167,7 +171,13 @@ export function Sidebar() {
                 )}
                 aria-hidden="true"
               />
-              {hasApiKey ? (byokMasked ? "BYOK Ready" : "Server Ready") : "Key Required"}
+              {hasApiKey
+                ? totalKeyCount > 1
+                  ? `${totalKeyCount} Keys Rotating`
+                  : byokMasked
+                    ? "BYOK Ready"
+                    : "Server Ready"
+                : "Key Required"}
             </div>
           </div>
         </div>

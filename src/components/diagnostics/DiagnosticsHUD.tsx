@@ -7,7 +7,7 @@ import { APP_VERSION } from "@/config/constants";
 import { getStorageUsageEstimate, type StorageEstimateInfo } from "@/lib/db/schema";
 import { copyToClipboard, formatDurationMs, formatFileSize } from "@/lib/utils/tokens";
 import { useChatStore } from "@/stores/chat-store";
-import { useSettingsStore } from "@/stores/settings-store";
+import { buildApiAuthHeaders, useSettingsStore } from "@/stores/settings-store";
 import { useUiStore } from "@/stores/ui-store";
 
 export function DiagnosticsHUD() {
@@ -16,9 +16,11 @@ export function DiagnosticsHUD() {
   const messagesByChat = useChatStore((s) => s.messagesByChat);
   const activeChatId = useChatStore((s) => s.activeChatId);
   const activeStreams = useChatStore((s) => s.activeStreams);
-  const byokActiveKey = useSettingsStore((s) => s.byokActiveKey);
-  const accessCode = useSettingsStore((s) => s.accessCode);
+  const settings = useSettingsStore((s) => s.settings);
+  const byokKeysMeta = useSettingsStore((s) => s.byokKeysMeta);
   const serverKeyConfigured = useSettingsStore((s) => s.serverKeyConfigured);
+  const serverKeyCount = useSettingsStore((s) => s.serverKeyCount);
+  const testAllApiKeys = useSettingsStore((s) => s.testAllApiKeys);
 
   const [storage, setStorage] = useState<StorageEstimateInfo | null>(null);
   const [pingResult, setPingResult] = useState<{ ok: boolean; latencyMs?: number; detail: string } | null>(null);
@@ -49,23 +51,19 @@ export function DiagnosticsHUD() {
   const handlePing = async () => {
     setPinging(true);
     try {
-      const headers: Record<string, string> = {};
-      if (byokActiveKey) headers["x-gemini-api-key"] = byokActiveKey;
-      if (accessCode) headers["x-nexus-access-code"] = accessCode;
-      const res = await fetch("/api/health", { method: "POST", headers });
-      const data = (await res.json()) as {
-        latencyMs?: number;
-        keySource?: string;
-        model?: string;
-        error?: { message?: string };
-      };
-      if (!res.ok) {
-        setPingResult({ ok: false, detail: data.error?.message ?? `HTTP ${res.status}` });
+      const headers = buildApiAuthHeaders();
+      if (Object.keys(headers).length === 0 && !serverKeyConfigured) {
+        setPingResult({ ok: false, detail: "No API keys configured." });
+        return;
+      }
+      const res = await testAllApiKeys();
+      if (res.error) {
+        setPingResult({ ok: false, detail: res.error });
       } else {
         setPingResult({
-          ok: true,
-          latencyMs: data.latencyMs,
-          detail: `${data.model} • Key: ${data.keySource}`,
+          ok: res.healthyCount > 0,
+          latencyMs: res.latencyMs,
+          detail: `${res.healthyCount}/${res.totalCount} keys healthy • Best: ${settings.recommendedDefaultModelId}`,
         });
       }
     } catch {
@@ -88,7 +86,10 @@ export function DiagnosticsHUD() {
         failoverEvents: failovers.length,
         storageBytes: storage?.usageBytes ?? 0,
         serverKeyConfigured,
-        byokConfigured: Boolean(byokActiveKey),
+        serverKeyCount,
+        byokKeyCount: byokKeysMeta.length,
+        syncedModelCount: settings.syncedModels.length,
+        recommendedDefaultModel: settings.recommendedDefaultModelId,
       },
       null,
       2,
@@ -226,9 +227,11 @@ export function DiagnosticsHUD() {
               </div>
               <div className="max-h-28 space-y-1 overflow-y-auto font-mono text-[11px]">
                 {failovers.map((f, i) => (
-                  <div key={i} className="flex items-center justify-between text-[var(--text-secondary)]">
-                    <span>{f.model} → {f.reason}</span>
-                    <span>{f.hadPartialReset ? "Buffer reset" : "Clean retry"}</span>
+                  <div key={i} className="flex items-center justify-between gap-2 text-[var(--text-secondary)]">
+                    <span className="truncate">
+                      {f.keyLabel ? `${f.keyLabel} · ` : ""}{f.model} → {f.reason}
+                    </span>
+                    <span className="shrink-0">{f.hadPartialReset ? "Buffer reset" : "Clean retry"}</span>
                   </div>
                 ))}
               </div>
