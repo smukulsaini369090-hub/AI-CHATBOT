@@ -74,7 +74,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "cross-env": "^7.0.3",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "eslint-config-next": "^15.5.31",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "jsdom": "^26.1.0",
