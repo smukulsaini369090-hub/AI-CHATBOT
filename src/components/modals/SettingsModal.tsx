@@ -418,7 +418,7 @@ export function SettingsModal() {
                   <div className="grid grid-cols-1 gap-2 font-mono text-[10px] sm:grid-cols-3">
                     <div className="rounded-lg bg-[var(--bg-surface-2)] p-2">
                       <div className="text-[var(--text-muted)]">BEST DEFAULT</div>
-                      <div className="truncate font-semibold text-[var(--accent-base)]">
+                      <div className="truncate font-semibold text-[var(--accent-ink)]">
                         {settings.recommendedDefaultModelId}
                       </div>
                     </div>
@@ -587,7 +587,7 @@ export function SettingsModal() {
                       href="https://aistudio.google.com/app/billing"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-medium text-[var(--accent-base)] underline"
+                      className="font-medium text-[var(--accent-ink)] underline"
                     >
                       Google AI Studio Billing
                     </a>{" "}
@@ -692,7 +692,7 @@ export function SettingsModal() {
                           href="https://aistudio.google.com/app/api-keys"
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="font-medium text-[var(--accent-base)] underline"
+                          className="font-medium text-[var(--accent-ink)] underline"
                         >
                           Google AI Studio → API Keys
                         </a>

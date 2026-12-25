@@ -265,7 +265,7 @@ export function Sidebar() {
             onClick={() => setSelectedFolderId(null)}
             className={cn(
               "text-[10px] font-semibold uppercase tracking-[0.08em] transition",
-              selectedFolderId === null ? "text-[var(--accent-base)]" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
+              selectedFolderId === null ? "text-[var(--accent-ink)]" : "text-[var(--text-muted)] hover:text-[var(--text-primary)]",
             )}
           >
             Folders
@@ -520,7 +520,7 @@ export function Sidebar() {
           <button
             type="button"
             onClick={() => openModal("plans")}
-            className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/70 px-2 py-2 text-[10px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--accent-border)] hover:text-[var(--accent-base)]"
+            className="shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]/70 px-2 py-2 text-[10px] font-semibold text-[var(--text-secondary)] transition hover:border-[var(--accent-border)] hover:text-[var(--accent-ink)]"
             title="Free Forever & Direct Provider Upgrades"
           >
             Free/Pro

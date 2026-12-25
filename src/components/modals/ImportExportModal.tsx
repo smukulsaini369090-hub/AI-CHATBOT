@@ -174,7 +174,7 @@ export function ImportExportModal() {
                 <button
                   type="button"
                   onClick={() => openModal("plans")}
-                  className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-base)] hover:bg-[var(--accent-soft)]"
+                  className="inline-flex items-center gap-1 rounded-full border border-[var(--accent-border)] bg-[var(--bg-surface-2)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-ink)] hover:bg-[var(--accent-soft)]"
                 >
                   <Lock className="h-2.5 w-2.5" /> Unlock ₹99 One-Time
                 </button>
@@ -275,7 +275,7 @@ export function ImportExportModal() {
                 ) : (
                   <>
                     <div className="font-medium text-[var(--text-primary)]">
-                      Detected: <span className="font-mono uppercase text-[var(--accent-base)]">{preview.format}</span>
+                      Detected: <span className="font-mono uppercase text-[var(--accent-ink)]">{preview.format}</span>
                       {" • "}
                       {preview.chatCount} chats, {preview.messageCount} messages
                     </div>

@@ -226,7 +226,7 @@ export function ChatStream({
 
   if (!activeChatId || activePath.length === 0) {
     return (
-      <main id="nexus-main-stream" className="relative flex-1 overflow-y-auto">
+      <main id="nexus-main-stream" className="relative flex-1 overflow-y-auto scroll-pb-44">
         <BentoEmptyState onPickStarter={onPickStarter} />
       </main>
     );

@@ -85,10 +85,10 @@ test.describe("Nexus AI 3D v2.1 Institutional E2E", () => {
     await expect(
       page.getByRole("dialog", { name: /Free Forever and Direct Provider Upgrades/i }),
     ).toBeVisible();
-    await expect(page.getByText("Nexus Free")).toBeVisible();
-    await expect(page.getByText("Power-User Studio")).toBeVisible();
-    await expect(page.getByText("Commercial / Agency")).toBeVisible();
-    await expect(page.getByText("Google Paid API")).toBeVisible();
+    await expect(page.getByText("Nexus Free", { exact: true })).toBeVisible();
+    await expect(page.getByText("Power-User Studio", { exact: true })).toBeVisible();
+    await expect(page.getByText("Commercial / Agency", { exact: true })).toBeVisible();
+    await expect(page.getByText("Google Paid API", { exact: true })).toBeVisible();
   });
 
   test("/offline fallback page and /api/health readiness endpoint respond cleanly", async ({

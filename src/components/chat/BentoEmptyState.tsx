@@ -136,7 +136,7 @@ export function BentoEmptyState({ onPickStarter }: BentoEmptyStateProps) {
                   ev.currentTarget.style.setProperty("--mx", `${ev.clientX - rect.left}px`);
                   ev.currentTarget.style.setProperty("--my", `${ev.clientY - rect.top}px`);
                 }}
-                className="group relative flex flex-col items-start gap-2 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)]/80 p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface-2)] active:scale-[0.98]"
+                className="group relative flex scroll-mb-44 flex-col items-start gap-2 overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface-1)]/80 p-4 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[var(--accent-border)] hover:bg-[var(--bg-surface-2)] active:scale-[0.98]"
                 style={{
                   backgroundImage:
                     "radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), var(--accent-soft), transparent 70%)",

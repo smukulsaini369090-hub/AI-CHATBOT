@@ -291,7 +291,7 @@ export function PlansModal() {
                     Already paid? Email your receipt to{" "}
                     <a
                       href={`mailto:${supportEmail}?subject=${encodeURIComponent("Nexus AI 3D Studio License Request")}`}
-                      className="font-medium text-[var(--accent-base)] underline"
+                      className="font-medium text-[var(--accent-ink)] underline"
                     >
                       {supportEmail}
                     </a>{" "}

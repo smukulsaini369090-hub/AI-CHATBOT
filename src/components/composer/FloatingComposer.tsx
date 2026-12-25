@@ -333,7 +333,7 @@ export function FloatingComposer({
                     : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-3)]",
                 )}
               >
-                <span className="font-mono font-semibold text-[var(--accent-base)]">{cmd.command}</span>
+                <span className="font-mono font-semibold text-[var(--accent-ink)]">{cmd.command}</span>
                 <span className="flex-1 truncate text-[var(--text-muted)]">{cmd.description}</span>
               </button>
             ))}
