@@ -48,7 +48,7 @@ jobs:
           key: nextjs-${{ runner.os }}-${{ matrix.node }}-${{ hashFiles('package-lock.json') }}
 
       - name: Production build
-        run: npm run build || npm run build
+        run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
 
