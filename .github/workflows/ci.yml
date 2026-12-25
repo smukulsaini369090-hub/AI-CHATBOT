@@ -52,6 +52,19 @@ jobs:
         env:
           NEXT_TELEMETRY_DISABLED: "1"
 
+      - name: Upload standalone build for E2E (Node 22)
+        if: matrix.node == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: nextjs-standalone-build
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            .next/standalone
+            .next/static
+            .next/BUILD_ID
+            .next/routes-manifest.json
+
       - name: Dependency audit (runtime high/critical)
         run: npm audit --omit=dev --audit-level=high
 
@@ -75,13 +88,22 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Build production app
-        run: npm run build
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Download standalone build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: nextjs-standalone-build
+          path: .next
 
       - name: Run Playwright E2E + Axe checks
         run: npm run test:e2e
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-failure-artifacts
+          retention-days: 3
+          path: test-results/
 
   security:
     name: Secret, SAST & CVE Hygiene
