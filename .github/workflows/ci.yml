@@ -54,7 +54,7 @@ jobs:
 
       - name: Upload standalone build for E2E (Node 22)
         if: matrix.node == 22
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: nextjs-standalone-build
           retention-days: 1
@@ -99,7 +99,7 @@ jobs:
 
       - name: Upload Playwright artifacts on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-failure-artifacts
           retention-days: 3
